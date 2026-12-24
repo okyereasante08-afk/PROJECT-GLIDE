@@ -17,3 +17,7 @@ Thumbs.db
 
 # Research papers: kept locally only (copyright); cited in the README instead
 research/papers/
+
+# Jarvis logs and screenshots (may contain private information)
+data/jarvis_logs/
+.env

@@ -69,7 +69,7 @@ class Panel:
         self.win = _toplevel(root, 10, 10, BG)
         self.canvas = tk.Canvas(self.win, width=10, height=10, bg=BG, highlightthickness=0)
         self.canvas.pack()
-        make_passive(self.win)
+        self.hwnd = make_passive(self.win)
         self.buttons, self.size = [], (10, 10)
         self.x = self.y = OFFSCREEN
         self.visible = False
@@ -134,7 +134,7 @@ class DwellRing:
         self.canvas = tk.Canvas(self.win, width=self.SIZE, height=self.SIZE, bg=KEY_COLOUR,
                                 highlightthickness=0)
         self.canvas.pack()
-        make_passive(self.win, opaque=False)
+        self.hwnd = make_passive(self.win, opaque=False)
         self._drawn = False
 
     def show(self, x, y, progress):
@@ -165,11 +165,12 @@ class TargetMarker:
         self.canvas = tk.Canvas(self.win, width=self.W, height=self.H, bg=KEY_COLOUR,
                                 highlightthickness=0)
         self.canvas.pack()
-        make_passive(self.win, opaque=False)
+        self.hwnd = make_passive(self.win, opaque=False)
 
     def show(self, x, y, caption, colour="#00c8ff"):
         cx, cy, r = self.W // 2, self.R + 8, self.R
         self.win.geometry(f"+{int(x) - cx}+{int(y) - cy}")
+        self.win.update_idletasks()  # apply now: Tk can drop a move made while one is pending
         self.win.lift()
         c = self.canvas
         c.delete("all")
@@ -185,6 +186,7 @@ class TargetMarker:
     def hide(self):
         self.canvas.delete("all")
         self.win.geometry(f"+{OFFSCREEN}+{OFFSCREEN}")
+        self.win.update_idletasks()
 
 
 class UiManager:
@@ -195,7 +197,8 @@ class UiManager:
         self.toolbar = Panel(self.root, "toolbar")
         self.scroll = Panel(self.root, "scroll", font_size=16)
         self.keyboard = Panel(self.root, "keyboard", font_size=18)
-        self.ring = DwellRing(self.root)  # created last so it sits above the panels
+        self.ring = DwellRing(self.root)  # created after the panels so it sits above them
+        self.marker = TargetMarker(self.root)  # Jarvis: where it is about to act
         self.panels = [self.keyboard, self.scroll, self.toolbar]
         self.keyboard_at_top = False
         kb_w = min(config.KEYBOARD_MAX_W_PX, screen_w - 40)
@@ -249,6 +252,10 @@ class UiManager:
     def set_hover(self, hit):
         for p in self.panels:
             p.set_hover(hit.button if hit and hit.panel == p.name else None)
+
+    def overlay_hwnds(self):
+        """Window handles of all VisioGlide overlays (kept out of Jarvis screenshots)."""
+        return [w.hwnd for w in (*self.panels, self.ring, self.marker)]
 
     def update(self):
         self.root.update()

@@ -99,6 +99,12 @@ JARVIS_MAX_TYPE_CHARS = 300   # longest text one "type" action may enter
 JARVIS_TYPE_CHUNK = 10        # characters typed between stop checks
 JARVIS_MAX_SCROLL = 15        # most wheel notches one "scroll" action may send
 JARVIS_MAX_WAIT_S = 5.0       # longest "wait" action
+JARVIS_SHOT_MAX = (1280, 800) # screenshots are downscaled to fit this (fewer tokens, faster)
+JARVIS_LOG_DIR = PROJECT_ROOT / "data" / "jarvis_logs"   # git-ignored
+JARVIS_SAVE_SHOTS = False     # also save each step's screenshot there (may hold private info)
+# Model prices in USD per million tokens: (input, output). Only add values copied from the
+# provider's official pricing page, with the date checked. Unknown model = cost left blank.
+JARVIS_PRICES_USD_PER_MTOK = {}
 
 # --- On-screen keyboard ---
 KEY_DWELL_TIME_S = 0.85       # seconds per key (None = same as the click dwell time)
