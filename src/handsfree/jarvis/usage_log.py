@@ -23,7 +23,7 @@ RUN_FIELDS = ["run_id", "started", "backend", "model", "steps", "input_tokens",
 def cost_usd(backend, model, input_tokens, output_tokens,
              prices=config.JARVIS_PRICES_USD_PER_MTOK):
     """Estimated cost, or None if the price is unknown."""
-    if backend in ("ollama", "fake"):
+    if backend in config.JARVIS_FREE_BACKENDS:
         return 0.0
     price = prices.get(model)
     if price is None or input_tokens is None or output_tokens is None:

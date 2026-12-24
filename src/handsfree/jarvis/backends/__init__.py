@@ -8,4 +8,7 @@ def make_backend(name=None):
     if name == "fake":
         from .fake import ScriptedBackend
         return ScriptedBackend()
+    if name == "gemini":
+        from .gemini import GeminiBackend
+        return GeminiBackend()
     raise ValueError(f"Jarvis backend {name!r} is not available yet")

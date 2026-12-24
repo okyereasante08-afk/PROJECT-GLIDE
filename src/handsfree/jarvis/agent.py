@@ -108,6 +108,8 @@ class JarvisAgent:
                 model_s = time.perf_counter() - t0
                 self._check()
                 try:
+                    if decision.error:
+                        raise ActionError(decision.error)
                     action = parse_action(decision.action, shot.size)
                 except ActionError as e:
                     invalid += 1

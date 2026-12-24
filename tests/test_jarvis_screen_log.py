@@ -53,7 +53,7 @@ def test_cost():
     prices = {"model-x": (1.0, 5.0)}
     assert cost_usd("ollama", "qwen", 5000, 100, prices) == 0.0
     assert abs(cost_usd("claude", "model-x", 2000, 100, prices) - 0.0025) < 1e-12
-    assert cost_usd("gemini", "unknown", 2000, 100, prices) is None   # not guessed
+    assert cost_usd("claude", "unknown", 2000, 100, prices) is None   # not guessed
 
 
 def test_usage_log_rows_and_totals(tmp_path):
@@ -73,6 +73,6 @@ def test_usage_log_rows_and_totals(tmp_path):
 
 def test_unknown_price_leaves_cost_blank(tmp_path):
     log = UsageLog(tmp_path, prices={})
-    log.start_run("gemini", "some-model")
+    log.start_run("claude", "some-model")
     assert log.step(1000, 10, 1.0, "click")["cost_usd"] == ""
     assert log.end_run("stopped: head shake")["cost_usd"] == ""
