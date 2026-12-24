@@ -106,6 +106,7 @@ class HandsFreeApp:
         self.ui, self.probe, self.dictation, self.jarvis = ui, probe, dictation, jarvis
         self.stop_monitor = StopMonitor()
         self.jarvis_status = ""
+        self.jarvis_waiting = None   # why the user is "not watching" (None = watching)
         self.marker_hide_at = None
         self._dictation_shown = None
         self.screen = (screen_w, screen_h)
@@ -165,10 +166,13 @@ class HandsFreeApp:
         self.ui.ring.clear()
         self.pointer = None
         self.stop_monitor.reset()
+        self.jarvis_waiting = None
+        self.jarvis.supervision.update(None)   # fresh run: assume watching
         self.shake.reset()
         mode = "DRY RUN" if self.jarvis.executor.dry_run else "LIVE"
         print(f"Jarvis started ({mode}, backend {self.jarvis.backend.name}): {task!r}")
-        print("  Stop: shake head, look away, F9, or move the physical mouse.")
+        print("  Stop: shake head, F9, or move the physical mouse."
+              " Look away: Jarvis waits until you look back.")
         self.jarvis.start(task)
         self.jarvis_status = "Jarvis: starting..."
         beep()
@@ -178,12 +182,17 @@ class HandsFreeApp:
         """While Jarvis runs: only look for the user's stop signals."""
         shook = (face_seen and config.SHAKE_ENABLED and self.shake.update(yaw, now))
         neutral = self.calibrator.neutral
-        away = (face_seen and config.JARVIS_STOP_ON_LOOK_AWAY
+        away = (face_seen and config.JARVIS_CHECK_LOOK_AWAY
                 and is_turned_away(s_yaw, s_pitch, neutral))
         reason = self.stop_monitor.update(face_seen, away, shook, now)
-        if reason == "looked away":   # show the angles so the limits can be tuned
-            reason += (f" (yaw {s_yaw - neutral[0]:+.0f} deg, "
-                       f"pitch {s_pitch - neutral[1]:+.0f} deg)")
+        waiting = self.stop_monitor.waiting
+        if waiting != self.jarvis_waiting:
+            self.jarvis_waiting = waiting
+            if waiting == "looked away":   # show the angles so the limits can be tuned
+                waiting += (f" (yaw {s_yaw - neutral[0]:+.0f} deg, "
+                            f"pitch {s_pitch - neutral[1]:+.0f} deg)")
+            print(f"Jarvis: user {'not watching: ' + waiting if waiting else 'watching'}")
+            self.jarvis.supervision.update(waiting)
         if reason:
             self.jarvis.request_stop(reason)
 
@@ -586,7 +595,7 @@ class HandsFreeApp:
                         (0, 140, 255) if self.dwell_on else (200, 200, 200))
                     if self.jarvis_status:
                         put(frame, self.jarvis_status[:60], 6, (0, 140, 255))
-                        put(frame, "JARVIS: shake head / look away / F9 = stop", 7,
+                        put(frame, "JARVIS: shake/F9 = stop, look away = wait", 7,
                             (0, 0, 255))
                     elif self.head_scroll.active:
                         put(frame, "HEAD SCROLL: tilt up/down, double nod to stop", 6,

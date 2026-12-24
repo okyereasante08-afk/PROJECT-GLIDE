@@ -1,6 +1,7 @@
 """Tests for the Jarvis loop with a scripted backend, fake screen and fake mouse.
 Runs real threads; no model, screen capture or real input is used."""
 import csv
+import threading
 import time
 
 from PIL import Image
@@ -144,3 +145,47 @@ def test_cannot_start_twice(tmp_path):
     assert agent.start("a") and not agent.start("b")
     agent.request_stop("test")
     agent.join(5)
+
+
+def test_waits_while_user_not_watching_then_continues(tmp_path):
+    agent, io = make([CLICK, {"action": "done"}], tmp_path)
+    agent.supervision.update("looked away")        # user looked away before the start
+    agent.start("t")
+    time.sleep(0.2)
+    assert agent.running and agent.capture.count == 0 and io.calls == []
+    agent.supervision.update(None)                 # looked back
+    agent.join(5)
+    assert agent.outcome.startswith("done") and io.calls == [("click", 960, 540)]
+    texts = [d for k, d in agent.poll() if k == "status"]
+    assert any("waiting (looked away)" in t for t in texts)
+
+
+def test_long_wait_drops_the_action_and_takes_a_new_screenshot(tmp_path, monkeypatch):
+    from handsfree import config
+    monkeypatch.setattr(config, "JARVIS_RESHOOT_AFTER_S", 0.1)
+
+    class LookAwayWhileThinking(ScriptedBackend):
+        def next_action(self, task, shot, history):
+            if not history:
+                agent.supervision.update("no face")   # user turns away mid-thinking
+                threading.Timer(0.3, agent.supervision.update, args=(None,)).start()
+            return super().next_action(task, shot, history)
+
+    backend = LookAwayWhileThinking([CLICK, CLICK, {"action": "done"}], think_s=0)
+    agent, io = make(None, tmp_path, backend=backend)
+    finish(agent)
+    assert agent.outcome.startswith("done")
+    assert io.calls == [("click", 960, 540)]          # first click dropped, second done
+    assert agent.capture.count == 3
+    rows = list(csv.DictReader((tmp_path / "usage.csv").open(encoding="utf-8")))
+    assert rows[0]["action"].startswith("dropped after")
+
+
+def test_shake_while_waiting_stops(tmp_path):
+    agent, io = make([CLICK], tmp_path)
+    agent.supervision.update("looked away")
+    agent.start("t")
+    time.sleep(0.1)
+    agent.request_stop("head shake")
+    agent.join(5)
+    assert agent.outcome == "stopped: head shake" and io.calls == []
