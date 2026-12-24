@@ -16,6 +16,7 @@ Action kinds:
     wait      seconds        let a page or app load
     done      text           task finished (or impossible); text = message to the user
 """
+import math
 import time
 from dataclasses import dataclass
 
@@ -143,6 +144,9 @@ def to_screen(x, y, shot_size, screen_size):
 class PyAutoGuiIO:
     """The real mouse and keyboard. Tests replace this with a recorder."""
 
+    def position(self):
+        return tuple(pyautogui.position())
+
     def move(self, x, y):
         pyautogui.moveTo(x, y)
 
@@ -166,18 +170,32 @@ class PyAutoGuiIO:
 class ActionExecutor:
     """Performs validated actions. In dry-run mode nothing is clicked or typed: each
     action is only logged and passed to on_preview(action, screen_point) so the app can
-    draw a marker where Jarvis would have acted."""
+    draw a marker where Jarvis would have acted.
+
+    Physical-mouse takeover: if the real cursor is found more than takeover_px away from
+    where Jarvis last left it, the user has grabbed the mouse, and Jarvis stops."""
 
     def __init__(self, screen_size, stop, dry_run=config.JARVIS_DRY_RUN, io=None,
-                 on_preview=None):
+                 on_preview=None, takeover_px=config.TAKEOVER_PX):
         self.screen_size, self.stop, self.dry_run = screen_size, stop, dry_run
         self.io = io or PyAutoGuiIO()
         self.on_preview = on_preview
+        self.takeover_px = takeover_px
         self.log = []   # (description, screen point or None, dry_run)
+        self._expected = None   # where the cursor should be
+
+    def begin(self):
+        """Call at the start of a task: remember where the cursor is now."""
+        self._expected = self.io.position()
 
     def _check_stop(self):
         if self.stop.is_set():
             raise Stopped(self.stop.reason)
+        if self._expected is not None:
+            x, y = self.io.position()
+            if math.hypot(x - self._expected[0], y - self._expected[1]) > self.takeover_px:
+                self.stop.set("physical mouse moved")
+                raise Stopped(self.stop.reason)
 
     def _wait(self, seconds):
         end = time.monotonic() + seconds
@@ -200,6 +218,8 @@ class ActionExecutor:
             return False
 
         k = action.kind
+        if point is not None:
+            self._expected = point   # every pointing action leaves the cursor there
         if k == "move":
             self.io.move(*point)
         elif k == "click":

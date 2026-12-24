@@ -35,14 +35,20 @@ DICTATE_LABELS = {"loading": "Speech\nloading...", "ready": "Dictate",
                   "error": "Speech\nunavailable"}
 
 
+JARVIS_LABELS = {"idle": "Jarvis", "running": "Jarvis ON\nshake = stop"}
+
+
 def toolbar_layout(mode_name, scroll_open=False, keyboard_open=False, head_scroll=False,
-                   dictation="ready"):
+                   dictation="ready", jarvis=None):
+    """jarvis: None (feature off), "idle" or "running"."""
     scroll_label = ("Head scroll\n(nod x2: off)" if head_scroll
                     else "Close scroll" if scroll_open else "Scroll")
     items = [("scroll", scroll_label),
              ("keyboard", "Hide keys" if keyboard_open else "Keyboard"),
              ("dictate", DICTATE_LABELS.get(dictation, "Dictate")),
              ("mode", f"Mode:\n{mode_name}")]
+    if jarvis:
+        items.append(("jarvis", JARVIS_LABELS.get(jarvis, "Jarvis")))
     return column_layout(items, TOOLBAR_W, TOOLBAR_BTN_H)
 
 

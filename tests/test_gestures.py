@@ -105,6 +105,14 @@ def test_toolbar_dictate_label():
     assert any(b[0] == "dictate" and "Stop" in b[1] for b in buttons)
 
 
+def test_toolbar_jarvis_button():
+    ids = [b[0] for b in toolbar_layout("Absolute", jarvis="idle")[0]]
+    assert ids[-1] == "jarvis"
+    running = toolbar_layout("Absolute", jarvis="running")[0][-1][1]
+    assert "stop" in running.lower()
+    assert "jarvis" not in [b[0] for b in toolbar_layout("Absolute")[0]]   # feature off
+
+
 def test_resample_and_clean_text():
     import numpy as np
     from handsfree.speech import clean_text, resample

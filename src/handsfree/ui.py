@@ -208,16 +208,18 @@ class UiManager:
         self.root.update()
 
     # --- toolbar ---
-    def show_toolbar(self, mode_name, dictation="ready"):
-        self.update_toolbar(mode_name, dictation=dictation)
-        _, w, h = ui_layout.toolbar_layout(mode_name)
+    def show_toolbar(self, mode_name, dictation="ready", jarvis=None):
+        self.update_toolbar(mode_name, dictation=dictation, jarvis=jarvis)
+        _, w, h = ui_layout.toolbar_layout(mode_name, jarvis=jarvis)
         self.toolbar.show_at(self.screen[0] - w - 10, (self.screen[1] - h) // 2)
 
-    def update_toolbar(self, mode_name, head_scroll=False, dictation="ready"):
+    def update_toolbar(self, mode_name, head_scroll=False, dictation="ready", jarvis=None):
         self.toolbar.active = ({"scroll"} if head_scroll else set()) | (
-            {"dictate"} if dictation == "recording" else set())
+            {"dictate"} if dictation == "recording" else set()) | (
+            {"jarvis"} if jarvis == "running" else set())
         self.toolbar.set_layout(ui_layout.toolbar_layout(
-            mode_name, self.scroll.visible, self.keyboard.visible, head_scroll, dictation))
+            mode_name, self.scroll.visible, self.keyboard.visible, head_scroll, dictation,
+            jarvis))
 
     # --- scroll pop-up ---
     def show_scroll(self, anchor):

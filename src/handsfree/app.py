@@ -8,6 +8,8 @@ Toolbar "Dictate": speak, dwell on it again, and the words are typed (offline Wh
 Double nod (two quick nods) toggles head-scroll mode: the cursor freezes and tilting the
 head up/down scrolls; double nod again to leave.
 Head shake (quick left-right-left) pauses / resumes head control, like F9.
+Toolbar "Jarvis": AI autonomous mode (jarvis/). While it runs, head control is suspended;
+a head shake, looking away, losing the face, F9 or the physical mouse stops it.
 
 Run:  python -m handsfree.app
 
@@ -21,6 +23,7 @@ Moving the physical mouse pauses head control. Moving it into a screen corner st
 Preview-window keys: C recalibrate, P pause/resume, +/- sensitivity,
                      [ / ] shorter / longer dwell time, Q/Esc quit.
 """
+import ctypes
 import time
 import winsound
 from collections import deque
@@ -36,6 +39,7 @@ from .cursor_mapping import AbsoluteMapper, JoystickMapper
 from .dwell import DwellClicker
 from .face_tracker import FaceTracker, to_pixels
 from .gestures import HeadScroll, HeadShakeDetector, NodDetector
+from .jarvis.safety import StopMonitor
 from .head_pose import HeadPoseEstimator
 from .mouse_control import HotKeys, MouseController, clamp_off_corners
 from .pointer import PointerAssist, inside
@@ -98,8 +102,11 @@ def beep():
 
 
 class HandsFreeApp:
-    def __init__(self, ui, probe, screen_w, screen_h, dictation=None):
-        self.ui, self.probe, self.dictation = ui, probe, dictation
+    def __init__(self, ui, probe, screen_w, screen_h, dictation=None, jarvis=None):
+        self.ui, self.probe, self.dictation, self.jarvis = ui, probe, dictation, jarvis
+        self.stop_monitor = StopMonitor()
+        self.jarvis_status = ""
+        self.marker_hide_at = None
         self._dictation_shown = None
         self.screen = (screen_w, screen_h)
         self.mappers = {"absolute": AbsoluteMapper(screen_w, screen_h),
@@ -136,7 +143,75 @@ class HandsFreeApp:
 
     def refresh_toolbar(self):
         self._dictation_shown = self.dictation_state()
-        self.ui.update_toolbar(self.mapper.name, self.head_scroll.active, self._dictation_shown)
+        self.ui.update_toolbar(self.mapper.name, self.head_scroll.active, self._dictation_shown,
+                               self.jarvis_state())
+
+    def jarvis_state(self):
+        if self.jarvis is None:
+            return None
+        return "running" if self.jarvis.running else "idle"
+
+    # ----- Jarvis -----
+    def start_jarvis(self, task, now):
+        if self.jarvis is None or self.jarvis.running:
+            return
+        # Suspend head control: Jarvis owns the cursor until it ends.
+        self.mouse.enabled = False
+        self.stop_head_scroll("Jarvis")
+        if self.ui.scroll.visible:
+            self.close_scroll()
+        self.dwell.reset()
+        self.scroller.stop()
+        self.ui.ring.clear()
+        self.pointer = None
+        self.stop_monitor.reset()
+        self.shake.reset()
+        mode = "DRY RUN" if self.jarvis.executor.dry_run else "LIVE"
+        print(f"Jarvis started ({mode}, backend {self.jarvis.backend.name}): {task!r}")
+        print("  Stop: shake head, look away, F9, or move the physical mouse.")
+        self.jarvis.start(task)
+        self.jarvis_status = "Jarvis: starting..."
+        beep()
+        self.refresh_toolbar()
+
+    def watch_jarvis(self, face_seen, yaw, s_yaw, s_pitch, now):
+        """While Jarvis runs: only look for the user's stop signals."""
+        shook = (face_seen and config.SHAKE_ENABLED and self.shake.update(yaw, now))
+        away = face_seen and self.mapper.is_looking_away(s_yaw, s_pitch,
+                                                          self.calibrator.neutral)
+        reason = self.stop_monitor.update(face_seen, away, shook, now)
+        if reason:
+            self.jarvis.request_stop(reason)
+
+    def step_jarvis(self, now):
+        """Main thread: show what the Jarvis thread reported."""
+        if self.jarvis is None:
+            return
+        dry = self.jarvis.executor.dry_run
+        centre = (self.screen[0] // 2, self.screen[1] // 2)
+        for kind, data in self.jarvis.poll():
+            if kind == "status":
+                self.jarvis_status = data
+                print(data)
+            elif kind == "preview":
+                action, point = data
+                caption = ("DRY RUN: " if dry else "") + action.describe()
+                if action.reason:
+                    caption += "\n" + action.reason
+                self.ui.marker.show(*(point or centre), caption)
+                self.marker_hide_at = None
+            elif kind == "finished":
+                print(f"Jarvis finished: {data}")
+                print("Head control is PAUSED: shake head or F9 to resume.")
+                self.jarvis_status = ""
+                self.ui.marker.show(*centre, f"Jarvis {data}"[:120], colour="#ff8c00")
+                self.marker_hide_at = now + 3.0
+                self.shake.reset()   # the shake that stopped Jarvis must not also resume
+                beep()
+                self.refresh_toolbar()
+        if self.marker_hide_at and now >= self.marker_hide_at:
+            self.ui.marker.hide()
+            self.marker_hide_at = None
 
     def toggle_dictation(self, now):
         state = self.dictation_state()
@@ -278,6 +353,8 @@ class HandsFreeApp:
                 self.toggle_mode()
             elif hit.button == "dictate":
                 self.toggle_dictation(now)
+            elif hit.button == "jarvis":
+                self.start_jarvis(config.JARVIS_DEMO_TASK, now)
         elif hit.panel == "scroll":
             self.scroll_used_at = now
             if hit.button == "stop":
@@ -372,6 +449,10 @@ class HandsFreeApp:
         pressed = self.hotkeys.poll()
         for action in pressed:
             print(f"Hotkey: {action}")
+        jarvis_running = self.jarvis is not None and self.jarvis.running
+        if jarvis_running and pressed & {"pause", "recalibrate", "stop"}:
+            self.jarvis.request_stop("hotkey")
+            pressed = pressed - {"pause"}   # F9 only stops Jarvis; head control stays paused
         if "recalibrate" in pressed:
             self.recalibrate()
         if "pause" in pressed:
@@ -435,7 +516,10 @@ class HandsFreeApp:
                         if self.calibrator.update(yaw, pitch):
                             print(f"Calibrated neutral: yaw {self.calibrator.neutral[0]:+.1f}, "
                                   f"pitch {self.calibrator.neutral[1]:+.1f}. Press F9 to start.")
-                            self.ui.show_toolbar(self.mapper.name, self.dictation_state())
+                            self.ui.show_toolbar(self.mapper.name, self.dictation_state(),
+                                                 self.jarvis_state())
+                    elif self.jarvis is not None and self.jarvis.running:
+                        self.watch_jarvis(True, yaw, s_yaw, s_pitch, now)
                     else:
                         try:
                             if config.SHAKE_ENABLED and self.shake.update(yaw, now):
@@ -474,8 +558,11 @@ class HandsFreeApp:
                     raw_hist.clear()
                     smooth_hist.clear()
                     put(frame, "NO FACE - cursor frozen", 1, (0, 0, 255))
+                    if self.jarvis is not None and self.jarvis.running:
+                        self.watch_jarvis(False, None, None, None, now)
 
                 self.step_dictation(now)
+                self.step_jarvis(now)
 
                 # --- feedback ---
                 if progress > 0:
@@ -493,7 +580,11 @@ class HandsFreeApp:
                                f"{self.dwell.dwell_time:.1f} s ([ ])"
                                + ("  SLOW" if self.assist.slowed(now) else ""), 5,
                         (0, 140, 255) if self.dwell_on else (200, 200, 200))
-                    if self.head_scroll.active:
+                    if self.jarvis_status:
+                        put(frame, self.jarvis_status[:60], 6, (0, 140, 255))
+                        put(frame, "JARVIS: shake head / look away / F9 = stop", 7,
+                            (0, 0, 255))
+                    elif self.head_scroll.active:
                         put(frame, "HEAD SCROLL: tilt up/down, double nod to stop", 6,
                             (0, 200, 255))
                     elif self.target_text:
@@ -511,14 +602,36 @@ class HandsFreeApp:
                     break
 
 
+def preview_hwnd():
+    """The camera preview window (shows the user's face): never sent to a model."""
+    return ctypes.windll.user32.FindWindowW(None, WINDOW) or None
+
+
+def make_jarvis(ui, screen_w, screen_h):
+    if not config.JARVIS_ENABLED:
+        return None
+    from .jarvis.agent import JarvisAgent
+    from .jarvis.backends import make_backend
+    from .jarvis.screen import ScreenCapture
+
+    def hidden_windows():
+        return [h for h in (*ui.overlay_hwnds(), preview_hwnd()) if h]
+
+    return JarvisAgent(make_backend(), ScreenCapture(hidden_windows), (screen_w, screen_h))
+
+
 def run():
     screen_w, screen_h = pyautogui.size()
     ui = UiManager(screen_w, screen_h)
     probe = TargetProbe()
     dictation = Dictation()  # loads the speech model in the background
+    jarvis = make_jarvis(ui, screen_w, screen_h)
     try:
-        HandsFreeApp(ui, probe, screen_w, screen_h, dictation).run()
+        HandsFreeApp(ui, probe, screen_w, screen_h, dictation, jarvis).run()
     finally:
+        if jarvis is not None:
+            jarvis.request_stop("app closing")
+            jarvis.join(2)
         dictation.close()
         probe.close()
         ui.close()

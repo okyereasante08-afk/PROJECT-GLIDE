@@ -15,6 +15,11 @@ class FakeIO:
         self.calls = []
         self.stop_after_writes, self.stop = stop_after_writes, stop
 
+    pos = (0, 0)
+
+    def position(self):
+        return self.pos
+
     def move(self, x, y):
         self.calls.append(("move", x, y))
 
@@ -133,3 +138,24 @@ def test_stop_during_typing_halts_after_current_chunk():
     with pytest.raises(Stopped):
         run({"action": "type", "text": "a" * 50}, io=io, stop=stop)
     assert sum(c[0] == "write" for c in io.calls) == 1   # 10 chars typed, not 50
+
+
+def test_physical_mouse_takeover_stops_jarvis():
+    io, stop = FakeIO(), StopSignal()
+    ex = ActionExecutor(SCREEN, stop, dry_run=False, io=io)
+    ex.begin()
+    ex.execute(parse_action({"action": "key", "keys": "enter"}, SHOT), SHOT)
+    io.pos = (500, 500)               # user grabs the mouse
+    with pytest.raises(Stopped, match="physical mouse"):
+        ex.execute(parse_action({"action": "key", "keys": "enter"}, SHOT), SHOT)
+    assert stop.is_set()
+
+
+def test_own_cursor_moves_are_not_a_takeover():
+    io, stop = FakeIO(), StopSignal()
+    ex = ActionExecutor(SCREEN, stop, dry_run=False, io=io)
+    ex.begin()
+    ex.execute(parse_action({"action": "click", "x": 640, "y": 360}, SHOT), SHOT)
+    io.pos = (960, 540)               # the click left the real cursor there
+    ex.execute(parse_action({"action": "key", "keys": "enter"}, SHOT), SHOT)
+    assert not stop.is_set()

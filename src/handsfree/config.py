@@ -93,6 +93,11 @@ SHAKE_WINDOW_S = 1.5          # ...all within this time
 SHAKE_BASELINE_TAU_S = 1.0
 
 # --- Jarvis safety ---
+JARVIS_ENABLED = True         # show the Jarvis toolbar button
+JARVIS_BACKEND = "fake"       # "fake" (scripted, no model); later "ollama" | "gemini" | "claude"
+JARVIS_MAX_STEPS = 15         # Jarvis stops after this many model calls
+JARVIS_DEMO_TASK = "open Chrome and search for KNUST"   # until voice input (stage 8)
+JARVIS_SETTLE_S = 1.0         # pause after each action so the screen can react
 JARVIS_STOP_HOLD_S = 0.3      # looking away / face lost for this long stops Jarvis
 JARVIS_DRY_RUN = True         # True: only SHOW where Jarvis would act, never click/type
 JARVIS_MAX_TYPE_CHARS = 300   # longest text one "type" action may enter
