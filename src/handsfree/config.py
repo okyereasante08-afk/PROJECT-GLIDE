@@ -94,6 +94,11 @@ SHAKE_BASELINE_TAU_S = 1.0
 
 # --- Jarvis safety ---
 JARVIS_STOP_HOLD_S = 0.3      # looking away / face lost for this long stops Jarvis
+JARVIS_DRY_RUN = True         # True: only SHOW where Jarvis would act, never click/type
+JARVIS_MAX_TYPE_CHARS = 300   # longest text one "type" action may enter
+JARVIS_TYPE_CHUNK = 10        # characters typed between stop checks
+JARVIS_MAX_SCROLL = 15        # most wheel notches one "scroll" action may send
+JARVIS_MAX_WAIT_S = 5.0       # longest "wait" action
 
 # --- On-screen keyboard ---
 KEY_DWELL_TIME_S = 0.85       # seconds per key (None = same as the click dwell time)

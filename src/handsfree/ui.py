@@ -154,6 +154,39 @@ class DwellRing:
             self._drawn = False
 
 
+class TargetMarker:
+    """Click-through crosshair with a caption: where Jarvis is about to act (or, in
+    dry-run mode, where it WOULD have acted)."""
+    W, H, R = 260, 110, 22   # window size; circle radius; circle centre at (W/2, R+8)
+
+    def __init__(self, root):
+        self.win = _toplevel(root, self.W, self.H, KEY_COLOUR)
+        self.win.attributes("-transparentcolor", KEY_COLOUR)
+        self.canvas = tk.Canvas(self.win, width=self.W, height=self.H, bg=KEY_COLOUR,
+                                highlightthickness=0)
+        self.canvas.pack()
+        make_passive(self.win, opaque=False)
+
+    def show(self, x, y, caption, colour="#00c8ff"):
+        cx, cy, r = self.W // 2, self.R + 8, self.R
+        self.win.geometry(f"+{int(x) - cx}+{int(y) - cy}")
+        self.win.lift()
+        c = self.canvas
+        c.delete("all")
+        c.create_oval(cx - r, cy - r, cx + r, cy + r, outline=colour, width=4)
+        c.create_line(cx - r - 8, cy, cx + r + 8, cy, fill=colour, width=2)
+        c.create_line(cx, cy - r - 8, cx, cy + r + 8, fill=colour, width=2)
+        text = c.create_text(cx, cy + r + 24, text=caption, fill=TEXT, width=self.W - 14,
+                             font=("Segoe UI", 11, "bold"))
+        x0, y0, x1, y1 = c.bbox(text)
+        c.create_rectangle(x0 - 5, y0 - 2, x1 + 5, y1 + 2, fill="#000000", outline="")
+        c.tag_raise(text)   # caption above its dark background (readable on any page)
+
+    def hide(self):
+        self.canvas.delete("all")
+        self.win.geometry(f"+{OFFSCREEN}+{OFFSCREEN}")
+
+
 class UiManager:
     def __init__(self, screen_w, screen_h):
         self.screen = (screen_w, screen_h)
