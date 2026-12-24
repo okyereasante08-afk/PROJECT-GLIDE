@@ -1,0 +1,90 @@
+"""Tests for the head-shake detector and the Jarvis stop logic.
+
+Head motion is synthetic (yaw traces sampled at 30 FPS), not recorded from users.
+"""
+import math
+import threading
+
+from handsfree.gestures import HeadShakeDetector
+from handsfree.jarvis.safety import StopMonitor, StopSignal
+
+FPS = 30
+
+
+def feed(det, trace, t0=0.0):
+    return [t0 + i / FPS for i, y in enumerate(trace) if det.update(y, t0 + i / FPS)]
+
+
+def still(deg, seconds):
+    return [deg] * int(seconds * FPS)
+
+
+def shake(cycles=1.5, amp=15.0, hz=2.0):
+    """Sinusoidal left-right shake: 1.5 cycles = left-right-left."""
+    n = int(cycles / hz * FPS)
+    return [amp * math.sin(2 * math.pi * hz * i / FPS) for i in range(n + 1)]
+
+
+def test_shake_fires_once():
+    fired = feed(HeadShakeDetector(), still(0, 1) + shake() + still(0, 2))
+    assert len(fired) == 1
+
+
+def test_longer_shake_still_fires_once_per_gesture():
+    # 2.5 cycles = 5 swings; must not toggle twice (pause then immediately resume)
+    fired = feed(HeadShakeDetector(), still(0, 1) + shake(cycles=2.5) + still(0, 2))
+    assert len(fired) == 1
+
+
+def test_small_shake_does_not_fire():
+    assert feed(HeadShakeDetector(), still(0, 1) + shake(amp=5) + still(0, 2)) == []
+
+
+def test_slow_side_to_side_reading_does_not_fire():
+    # looking from the left edge to the right edge and back, 1.5 s per sweep
+    slow = [20 * math.sin(2 * math.pi * 0.33 * i / FPS) for i in range(int(4.5 * FPS))]
+    assert feed(HeadShakeDetector(), still(0, 1) + slow + still(0, 1)) == []
+
+
+def test_glance_away_and_back_does_not_fire():
+    # one quick glance left and back (e.g. at a person): a single swing
+    glance = [-15 * math.sin(math.pi * i / 12) for i in range(13)]
+    assert feed(HeadShakeDetector(), still(0, 1) + glance + still(0, 2)) == []
+
+
+def test_double_nod_shape_in_yaw_does_not_fire():
+    # two swings in the SAME direction are not a shake
+    one = [12 * math.sin(math.pi * i / 12) for i in range(13)]
+    assert feed(HeadShakeDetector(), still(0, 1) + one + still(0, 0.2) + one + still(0, 2)) == []
+
+
+def test_shake_from_turned_resting_position_fires():
+    trace = still(0, 1) + still(20, 3) + [y + 20 for y in shake()] + still(20, 1)
+    assert len(feed(HeadShakeDetector(), trace)) == 1
+
+
+def test_stop_monitor_hold_time():
+    m = StopMonitor(hold_s=0.3)
+    assert m.update(True, False, False, 0.0) is None
+    assert m.update(True, True, False, 0.1) is None      # just started looking away
+    assert m.update(True, False, False, 0.2) is None     # glitch over: timer resets
+    assert m.update(True, True, False, 0.3) is None
+    assert m.update(True, True, False, 0.65) == "looked away"
+
+
+def test_stop_monitor_face_lost_and_shake():
+    m = StopMonitor(hold_s=0.3)
+    assert m.update(False, False, False, 0.0) is None
+    assert m.update(False, False, False, 0.31) == "no face"
+    assert StopMonitor().update(True, False, True, 0.0) == "head shake"   # immediate
+
+
+def test_stop_signal_keeps_first_reason_across_threads():
+    sig = StopSignal()
+    worker = threading.Thread(target=sig.set, args=("head shake",))
+    worker.start()
+    worker.join()
+    sig.set("step limit")
+    assert sig.is_set() and sig.reason == "head shake"
+    sig.clear()
+    assert not sig.is_set() and sig.reason is None

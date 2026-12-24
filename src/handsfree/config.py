@@ -83,6 +83,18 @@ HEAD_SCROLL_RANGE_DEG = 15.0     # tilt for full scroll speed
 HEAD_SCROLL_MAX_NOTCHES_S = 10.0 # wheel notches per second at full tilt
 HEAD_SCROLL_EXPONENT = 1.5       # >1: small tilts scroll slowly
 
+# --- Head shake (quick left-right-left) ---
+# Toggles pause/resume of head control; while Jarvis runs, it stops Jarvis instead.
+SHAKE_ENABLED = True
+SHAKE_AMPLITUDE_DEG = 8.0     # each swing must turn the head at least this far (yaw)
+SHAKE_MAX_DURATION_S = 0.6    # ...and come back within this time
+SHAKE_COUNT = 3               # alternating swings needed (left-right-left or right-left-right)
+SHAKE_WINDOW_S = 1.5          # ...all within this time
+SHAKE_BASELINE_TAU_S = 1.0
+
+# --- Jarvis safety ---
+JARVIS_STOP_HOLD_S = 0.3      # looking away / face lost for this long stops Jarvis
+
 # --- On-screen keyboard ---
 KEY_DWELL_TIME_S = 0.85       # seconds per key (None = same as the click dwell time)
 KEY_HEIGHT_PX = 72

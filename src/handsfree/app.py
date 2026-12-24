@@ -7,6 +7,7 @@ Pipeline per frame:
 Toolbar "Dictate": speak, dwell on it again, and the words are typed (offline Whisper).
 Double nod (two quick nods) toggles head-scroll mode: the cursor freezes and tilting the
 head up/down scrolls; double nod again to leave.
+Head shake (quick left-right-left) pauses / resumes head control, like F9.
 
 Run:  python -m handsfree.app
 
@@ -34,7 +35,7 @@ from .camera import Camera
 from .cursor_mapping import AbsoluteMapper, JoystickMapper
 from .dwell import DwellClicker
 from .face_tracker import FaceTracker, to_pixels
-from .gestures import HeadScroll, NodDetector
+from .gestures import HeadScroll, HeadShakeDetector, NodDetector
 from .head_pose import HeadPoseEstimator
 from .mouse_control import HotKeys, MouseController, clamp_off_corners
 from .pointer import PointerAssist, inside
@@ -113,6 +114,7 @@ class HandsFreeApp:
         self.scroller = ScrollController()
         self.keys = KeyboardLogic()
         self.nod = NodDetector()
+        self.shake = HeadShakeDetector()
         self.head_scroll = HeadScroll()
         self.pointer_hist = deque(maxlen=120)  # (time, pointer): to undo a nod's cursor motion
         self.dwell_on = False
@@ -169,12 +171,7 @@ class HandsFreeApp:
 
     def start_head_scroll(self):
         """Freeze the cursor where it was before the nods and scroll with head tilt."""
-        anchor = self.pointer
-        cutoff = (self.nod.gesture_start or 0.0) - 0.1
-        for t, pos in reversed(self.pointer_hist):
-            if t <= cutoff:
-                anchor = pos
-                break
+        anchor = self.pointer_before(self.nod.gesture_start)
         if anchor is None:
             return
         if self.ui.scroll.visible:
@@ -197,9 +194,29 @@ class HandsFreeApp:
             self.mouse.scroll_at(n * config.SCROLL_DELTA, *self.head_scroll.anchor)
         return self.head_scroll.anchor
 
+    def pointer_before(self, gesture_start):
+        """Where the cursor was just before a head gesture moved it."""
+        cutoff = (gesture_start or 0.0) - 0.1
+        for t, pos in reversed(self.pointer_hist):
+            if t <= cutoff:
+                return pos
+        return self.pointer
+
+    def on_shake(self):
+        """Head shake = pause/resume. When pausing, put the cursor back where it was
+        before the shake swung it around."""
+        if self.mouse.enabled:
+            before = self.pointer_before(self.shake.gesture_start)
+            if before is not None:
+                self.mouse.move(int(round(before[0])), int(round(before[1])))
+        beep()
+        print("Head shake detected.")
+        self.toggle_pause()
+
     def recalibrate(self):
         self.stop_head_scroll("recalibrate")
         self.nod.reset()
+        self.shake.reset()
         self.calibrator.reset()
         self.smoother.reset()
         self.dwell.reset()
@@ -421,6 +438,8 @@ class HandsFreeApp:
                             self.ui.show_toolbar(self.mapper.name, self.dictation_state())
                     else:
                         try:
+                            if config.SHAKE_ENABLED and self.shake.update(yaw, now):
+                                self.on_shake()
                             if (config.NOD_SCROLL_ENABLED and self.nod.update(pitch, now)
                                     and self.mouse.enabled):
                                 if self.head_scroll.active:
@@ -447,6 +466,7 @@ class HandsFreeApp:
                     # Face lost: freeze the cursor, cancel dwell, stop scrolling.
                     self.stop_head_scroll("face lost")
                     self.nod.reset()
+                    self.shake.reset()
                     pose_est.reset()
                     self.smoother.reset()
                     self.dwell.reset()
@@ -463,8 +483,9 @@ class HandsFreeApp:
                 else:
                     self.ui.ring.clear()
                 if self.calibrator.done:
-                    state, colour = (("MOUSE ACTIVE (F9 pause)", (0, 0, 255)) if self.mouse.enabled
-                                     else ("MOUSE PAUSED (F9 start)", (0, 255, 0)))
+                    state, colour = (("MOUSE ACTIVE (F9/shake pause)", (0, 0, 255))
+                                     if self.mouse.enabled
+                                     else ("MOUSE PAUSED (F9/shake start)", (0, 255, 0)))
                     put(frame, f"{state}  |  Mode: {self.mapper.name} (F6)", 3, colour)
                     put(frame, f"Range +/-{self.mapper.yaw_range:.0f} x "
                                f"+/-{self.mapper.pitch_range:.0f} deg (+/-)", 4)

@@ -46,6 +46,8 @@
 | 2026-12-19 | Fixed: toolbar, scroll pop-up and keyboard were never visible | Two bugs: (1) layered windows are not drawn until `SetLayeredWindowAttributes` is called (now alpha 235); (2) Tk dropped a geometry call made while a previous one was pending, leaving panels off-screen (now flushed with `update_idletasks`). The 2026-12-16 smoke test only checked hit-testing and click-through, not visibility; the check now samples screen pixels. |
 | 2026-12-19 | Title-bar button fallback for attraction | Apps that draw their own title bar (VS Code, Chrome) report a large pane at Minimize/Maximize/Close. Within 80 px of a window's top edge, caption buttons are found by name (cached 3 s per window). |
 | 2026-12-19 | Head-scroll mode toggled by a double nod (developer's proposal) | Two quick nods (≥7° pitch, each returning within 0.8 s, same direction, within 2 s) toggle it. The cursor returns to where it was before the nods and freezes; tilt up/down from the resting pitch scrolls (dead zone 4°, up to 10 notches/s at 15°). No dwell clicks while active. Ends on double nod, pause, face loss, recalibration or physical mouse. A slow-moving baseline means ordinary looking up/down does not count. The scroll pop-up is kept as an alternative. |
+| 2026-12-24 | Jarvis (AI autonomous mode) approved as an optional add-on, built in 9 stages; stop controls first | Developer's request. Backends: Ollama (local testing), Gemini free tier, Claude Haiku 4.5 (demo). API keys only in a git-ignored `.env`. Wake phrase "hey jarvis" (openWakeWord pretrained model). Not part of the original brief; the head-pointer system stays the core project. |
+| 2026-12-24 | Head shake (≥3 alternating yaw swings of ≥8°, each back within 0.6 s, all within 1.5 s) toggles pause/resume; during Jarvis it will stop Jarvis | First hands-free pause (Phase 3). Same slow-baseline method as the double nod, shared code (`_Swings`). On pause the cursor returns to where it was before the shake. Jarvis also stops on looking away or face lost for 0.3 s (`jarvis/safety.py`), checked before every action. |
 | 2026-12-01 | Landmark-to-model mapping is fixed (33/61 = image-left), independent of mirroring | MediaPipe labels points by where they appear in the image it receives. A mirror-dependent swap was tried first and gave ~180° flipped pitch/roll on live frames; synthetic tests could not catch it because they bypass MediaPipe. |
 
 ## Measurements (informal, developer only)
@@ -57,11 +59,12 @@
 | 2026-12-02 | Stage 2.4 jitter readout, holding still (developer, min_cutoff 0.8, beta 0.05) | Raw yaw 0.06° / pitch 0.12°; smoothed yaw 0.25° / pitch 0.03°. The 1 s std includes slow drift and filter catch-up, so it is not a clean jitter measure; proper protocol needed for Phase 4. Cursor felt slightly laggy and floaty; pointing at icons possible. Developer then set beta 0.20. |
 | 2026-12-02 | Stage 2.4 safety checks (developer) | Ctrl+Alt+P and Fn+F9 both pause; physical-mouse takeover pauses and prints message; ±25°/±19° range "feels way better". |
 | 2026-12-01 | Stage 2.3 virtual cursor (developer) | Direction correct; all corners reachable "with relative ease" at default range; mostly steady with occasional small deviations (subjective). |
+| 2026-12-24 | Stage J1 head shake live test (developer) | Shake pauses with beep and cursor returns to pre-shake spot; shake again resumes; no accidental pauses during about a minute of normal pointing; double nod still starts head scroll. Single user, informal. |
 
 ## Pretrained vs project-developed
 - **Pretrained (third party):** MediaPipe Face Landmarker model (`models/face_landmarker.task`, incl. iris landmarks); Whisper `base.en` speech model (via faster-whisper).
 - **Third-party algorithms used, not developed here:** One Euro filter (Casiez et al., 2012), OpenCV solvePnP, Windows UI Automation (element lookup).
-- **Developed in this project:** everything in `src/handsfree/`: head-pose mapping, calibration, absolute and joystick mapping, pointer assistance (attraction, post-click slow-down), dwell clicking, safety controls, scroll pop-up, on-screen keyboard, double-nod detector and head-scroll mode, gaze features and calibration (experimental).
+- **Developed in this project:** everything in `src/handsfree/`: head-pose mapping, calibration, absolute and joystick mapping, pointer assistance (attraction, post-click slow-down), dwell clicking, safety controls, scroll pop-up, on-screen keyboard, double-nod detector and head-scroll mode, head-shake detector, Jarvis stop logic, gaze features and calibration (experimental).
 
 ## Open issues
 - Comfortable head range (yaw/pitch) not yet measured; tested in a library, so movement was limited.
@@ -72,4 +75,4 @@
 - Nodding to LEAVE head-scroll mode scrolls a little while nodding.
 - Attraction depends on apps exposing UI Automation info; some apps/games/web content may expose little. Wide text fields (>700 px) are deliberately not attraction targets.
 - Scrolling moves the cursor to the anchor and back for each notch; check for visible flicker or apps that ignore synthetic wheel input.
-- Pause/resume, dwell on/off and mode still need a helper keypress; a hands-free toggle is needed before user testing (Phase 3 gesture).
+- Pause/resume now has a hands-free toggle (head shake, 2026-12-24), tested on synthetic yaw traces and informally live by the developer only; dwell on/off and mode still need a helper keypress. Shake thresholds need live testing; users with limited neck rotation may not reach 8°.
