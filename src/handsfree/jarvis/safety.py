@@ -7,8 +7,8 @@ never waits for a slow model reply.
 
 Stop reasons:
   - "head shake"   quick left-right-left shake (detected by gestures.HeadShakeDetector)
-  - "looked away"  head turned well away from the screen for JARVIS_STOP_HOLD_S
-  - "no face"      face not visible for JARVIS_STOP_HOLD_S (e.g. user turned right away)
+  - "looked away"  head beyond JARVIS_AWAY_YAW/PITCH_DEG for JARVIS_AWAY_HOLD_S
+  - "no face"      face not visible for JARVIS_NO_FACE_HOLD_S (e.g. user turned right away)
 Hotkey, toolbar STOP button and the step limit call StopSignal.set() directly.
 """
 import threading
@@ -16,27 +16,42 @@ import threading
 from .. import config
 
 
+def is_turned_away(yaw, pitch, neutral, yaw_deg=None, pitch_deg=None):
+    """Head turned beyond Jarvis's own look-away limits (degrees from neutral)."""
+    yaw_deg = config.JARVIS_AWAY_YAW_DEG if yaw_deg is None else yaw_deg
+    pitch_deg = config.JARVIS_AWAY_PITCH_DEG if pitch_deg is None else pitch_deg
+    return abs(yaw - neutral[0]) > yaw_deg or abs(pitch - neutral[1]) > pitch_deg
+
+
 class StopMonitor:
-    def __init__(self, hold_s=config.JARVIS_STOP_HOLD_S):
-        self.hold_s = hold_s
+    def __init__(self, away_hold_s=None, no_face_hold_s=None):
+        self.away_hold_s = (config.JARVIS_AWAY_HOLD_S if away_hold_s is None
+                            else away_hold_s)
+        self.no_face_hold_s = (config.JARVIS_NO_FACE_HOLD_S if no_face_hold_s is None
+                               else no_face_hold_s)
         self.reset()
 
     def reset(self):
         self.away_since = None
+        self.lost_since = None
 
     def update(self, face_seen, looking_away, shook, t):
         """One camera frame. Returns a stop reason (str) or None.
-        A short hold time ignores one-frame tracking glitches."""
+        Hold times ignore glances and one-frame tracking glitches."""
         if shook:
             return "head shake"
-        if face_seen and not looking_away:
+        if not face_seen:
+            self.away_since = None
+            if self.lost_since is None:
+                self.lost_since = t
+            return "no face" if t - self.lost_since >= self.no_face_hold_s else None
+        self.lost_since = None
+        if not looking_away:
             self.away_since = None
             return None
         if self.away_since is None:
             self.away_since = t
-        if t - self.away_since >= self.hold_s:
-            return "no face" if not face_seen else "looked away"
-        return None
+        return "looked away" if t - self.away_since >= self.away_hold_s else None
 
 
 class StopSignal:

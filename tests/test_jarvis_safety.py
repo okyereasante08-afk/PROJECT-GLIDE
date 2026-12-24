@@ -6,7 +6,7 @@ import math
 import threading
 
 from handsfree.gestures import HeadShakeDetector
-from handsfree.jarvis.safety import StopMonitor, StopSignal
+from handsfree.jarvis.safety import StopMonitor, StopSignal, is_turned_away
 
 FPS = 30
 
@@ -64,19 +64,36 @@ def test_shake_from_turned_resting_position_fires():
 
 
 def test_stop_monitor_hold_time():
-    m = StopMonitor(hold_s=0.3)
+    m = StopMonitor(away_hold_s=1.0, no_face_hold_s=0.3)
     assert m.update(True, False, False, 0.0) is None
     assert m.update(True, True, False, 0.1) is None      # just started looking away
-    assert m.update(True, False, False, 0.2) is None     # glitch over: timer resets
-    assert m.update(True, True, False, 0.3) is None
-    assert m.update(True, True, False, 0.65) == "looked away"
+    assert m.update(True, True, False, 0.9) is None      # a glance: still under 1 s
+    assert m.update(True, False, False, 1.0) is None     # looked back: timer resets
+    assert m.update(True, True, False, 1.5) is None
+    assert m.update(True, True, False, 2.55) == "looked away"
 
 
 def test_stop_monitor_face_lost_and_shake():
-    m = StopMonitor(hold_s=0.3)
+    m = StopMonitor(away_hold_s=1.0, no_face_hold_s=0.3)
     assert m.update(False, False, False, 0.0) is None
     assert m.update(False, False, False, 0.31) == "no face"
     assert StopMonitor().update(True, False, True, 0.0) == "head shake"   # immediate
+
+
+def test_stop_monitor_face_back_resets_no_face_timer():
+    m = StopMonitor(away_hold_s=1.0, no_face_hold_s=0.3)
+    assert m.update(False, False, False, 0.0) is None
+    assert m.update(True, False, False, 0.2) is None     # one-frame tracking glitch
+    assert m.update(False, False, False, 0.3) is None
+    assert m.update(False, False, False, 0.5) is None
+
+
+def test_turned_away_uses_jarvis_limits_not_pointer_range():
+    neutral = (2.0, -3.0)
+    assert not is_turned_away(2 + 30, -3, neutral, yaw_deg=40, pitch_deg=30)   # screen edge
+    assert not is_turned_away(2, -3 - 25, neutral, yaw_deg=40, pitch_deg=30)   # taskbar
+    assert is_turned_away(2 - 45, -3, neutral, yaw_deg=40, pitch_deg=30)
+    assert is_turned_away(2, -3 + 31, neutral, yaw_deg=40, pitch_deg=30)
 
 
 def test_stop_signal_keeps_first_reason_across_threads():

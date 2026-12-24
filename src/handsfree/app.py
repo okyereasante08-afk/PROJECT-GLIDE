@@ -39,7 +39,7 @@ from .cursor_mapping import AbsoluteMapper, JoystickMapper
 from .dwell import DwellClicker
 from .face_tracker import FaceTracker, to_pixels
 from .gestures import HeadScroll, HeadShakeDetector, NodDetector
-from .jarvis.safety import StopMonitor
+from .jarvis.safety import StopMonitor, is_turned_away
 from .head_pose import HeadPoseEstimator
 from .mouse_control import HotKeys, MouseController, clamp_off_corners
 from .pointer import PointerAssist, inside
@@ -177,9 +177,13 @@ class HandsFreeApp:
     def watch_jarvis(self, face_seen, yaw, s_yaw, s_pitch, now):
         """While Jarvis runs: only look for the user's stop signals."""
         shook = (face_seen and config.SHAKE_ENABLED and self.shake.update(yaw, now))
-        away = face_seen and self.mapper.is_looking_away(s_yaw, s_pitch,
-                                                          self.calibrator.neutral)
+        neutral = self.calibrator.neutral
+        away = (face_seen and config.JARVIS_STOP_ON_LOOK_AWAY
+                and is_turned_away(s_yaw, s_pitch, neutral))
         reason = self.stop_monitor.update(face_seen, away, shook, now)
+        if reason == "looked away":   # show the angles so the limits can be tuned
+            reason += (f" (yaw {s_yaw - neutral[0]:+.0f} deg, "
+                       f"pitch {s_pitch - neutral[1]:+.0f} deg)")
         if reason:
             self.jarvis.request_stop(reason)
 
