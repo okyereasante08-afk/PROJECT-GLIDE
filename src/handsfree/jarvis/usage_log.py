@@ -56,11 +56,13 @@ class UsageLog:
                     "outcome": "", "task": task if self.log_task else ""}
         return self.run["run_id"]
 
-    def step(self, input_tokens, output_tokens, model_s, action):
-        """Record one model call. Token counts may be None if the backend gave none."""
+    def step(self, input_tokens, output_tokens, model_s, action, model=None):
+        """Record one model call. Token counts may be None if the backend gave none.
+        model: the model that answered, if not the run's main model (fallback)."""
         r = self.run
         r["steps"] += 1
-        cost = cost_usd(r["backend"], r["model"], input_tokens, output_tokens, self.prices)
+        model = model or r["model"]
+        cost = cost_usd(r["backend"], model, input_tokens, output_tokens, self.prices)
         r["input_tokens"] += input_tokens or 0
         r["output_tokens"] += output_tokens or 0
         if cost is None or r["cost_usd"] is None:
@@ -68,7 +70,7 @@ class UsageLog:
         else:
             r["cost_usd"] += cost
         row = {"time": round(self.clock(), 3), "run_id": r["run_id"], "step": r["steps"],
-               "backend": r["backend"], "model": r["model"], "input_tokens": input_tokens,
+               "backend": r["backend"], "model": model, "input_tokens": input_tokens,
                "output_tokens": output_tokens, "model_s": round(model_s, 2),
                "action": action, "cost_usd": "" if cost is None else f"{cost:.6f}"}
         _append(self.folder / "usage.csv", STEP_FIELDS, row)

@@ -15,6 +15,7 @@ class Decision:
     output_tokens: int | None = None
     raw: str = ""                   # the model's raw reply, for debugging
     error: str | None = None        # set when the reply could not be read as an action
+    model: str | None = None        # model that actually answered (if a fallback was used)
 
 
 class Backend(Protocol):

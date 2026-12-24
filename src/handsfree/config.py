@@ -94,14 +94,16 @@ SHAKE_BASELINE_TAU_S = 1.0
 
 # --- Jarvis safety ---
 JARVIS_ENABLED = True         # show the Jarvis toolbar button
-JARVIS_BACKEND = "fake"       # "fake" (scripted, no model) | "gemini"; later "ollama", "claude"
+JARVIS_BACKEND = "gemini"     # "fake" (scripted, no model) | "gemini"; later "ollama", "claude"
 JARVIS_MAX_STEPS = 15         # Jarvis stops after this many model calls
 JARVIS_DEMO_TASK = "open Chrome and search for KNUST"   # until voice input (stage 8)
 JARVIS_SETTLE_S = 1.0         # pause after each action so the screen can react
-JARVIS_MODEL_TIMEOUT_S = 60   # give up on a model reply after this long
+JARVIS_MODEL_TIMEOUT_S = 30   # per model: then try the next fallback model
 # Gemini: model id from https://aistudio.google.com/docs/pricing (free tier, checked
 # 2026-12-24). Run experiments/gemini_check.py to see which models your key can use.
-JARVIS_GEMINI_MODEL = "gemini-3.8-flash"
+JARVIS_GEMINI_MODEL = "gemini-helium"
+# Tried in order when the model above is overloaded (503) or rate-limited (429).
+JARVIS_GEMINI_FALLBACKS = ["gemini-3.6-flash", "gemini-3.8-flash"]
 JARVIS_GEMINI_THINKING = "low"   # minimal | low | medium | high: more = slower, more tokens
 JARVIS_FREE_BACKENDS = {"fake", "ollama", "gemini"}   # cost 0 (Gemini: while on free tier)
 JARVIS_STOP_HOLD_S = 0.3      # looking away / face lost for this long stops Jarvis

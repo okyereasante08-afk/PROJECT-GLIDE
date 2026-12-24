@@ -106,3 +106,63 @@ def test_missing_key_message_does_not_leak(monkeypatch, tmp_path):
     monkeypatch.setenv("GEMINI_API_KEY", "your-gemini-key")       # placeholder copied as is
     with pytest.raises(RuntimeError):
         keys.get_key("GEMINI_API_KEY")
+
+
+class BusyError(Exception):
+    def __init__(self, status):
+        super().__init__(f"HTTP {status}")
+        self.status_code = status
+
+
+class FlakyInteractions:
+    """First model answers 503, later ones succeed."""
+    def __init__(self, fail=(("m1", 503),)):
+        self.fail, self.tried = dict(fail), []
+
+    def create(self, **kwargs):
+        self.tried.append(kwargs["model"])
+        if kwargs["model"] in self.fail:
+            raise BusyError(self.fail[kwargs["model"]])
+        return SimpleNamespace(output_text='{"action": "done", "reason": "ok"}',
+                               usage=SimpleNamespace(total_input_tokens=5,
+                                                     total_output_tokens=1))
+
+
+def flaky_backend(fail):
+    fake = FlakyInteractions(fail)
+    b = GeminiBackend(model="m1", fallbacks=["m2", "m1"],
+                      client=SimpleNamespace(interactions=fake))
+    return b, fake
+
+
+def test_busy_model_falls_back_to_next():
+    b, fake = flaky_backend((("m1", 503),))
+    d = b.next_action("t", shot(), [])
+    assert fake.tried == ["m1", "m2"] and d.model == "m2" and d.error is None
+
+
+def test_other_errors_and_all_busy_are_raised():
+    b, fake = flaky_backend((("m1", 400),))          # bad request: no point retrying
+    with pytest.raises(BusyError):
+        b.next_action("t", shot(), [])
+    assert fake.tried == ["m1"]
+    b, fake = flaky_backend((("m1", 503), ("m2", 429)))
+    with pytest.raises(BusyError):
+        b.next_action("t", shot(), [])
+    assert fake.tried == ["m1", "m2"]                # duplicate m1 in fallbacks ignored
+
+
+class APITimeoutError(Exception):
+    pass
+
+
+def test_timeout_also_falls_back():
+    class SlowFirst(FlakyInteractions):
+        def create(self, **kwargs):
+            if kwargs["model"] == "m1":
+                self.tried.append("m1")
+                raise APITimeoutError("Request timed out.")
+            return super().create(**kwargs)
+    fake = SlowFirst(fail=())
+    b = GeminiBackend(model="m1", fallbacks=["m2"], client=SimpleNamespace(interactions=fake))
+    assert b.next_action("t", shot(), []).model == "m2" and fake.tried == ["m1", "m2"]

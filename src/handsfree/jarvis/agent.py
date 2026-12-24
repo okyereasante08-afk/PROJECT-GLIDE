@@ -115,14 +115,14 @@ class JarvisAgent:
                     invalid += 1
                     history.append(f"step {self.step_no}: INVALID reply ({e})")
                     self.log.step(decision.input_tokens, decision.output_tokens, model_s,
-                                  f"invalid: {e}")
+                                  f"invalid: {e}", decision.model)
                     if invalid >= MAX_INVALID_IN_A_ROW:
                         outcome = f"error: {invalid} invalid replies in a row"
                         break
                     continue
                 invalid = 0
                 self.log.step(decision.input_tokens, decision.output_tokens, model_s,
-                              action.describe())
+                              action.describe(), decision.model)
                 history.append(f"step {self.step_no}: {action.describe()}")
                 self._emit("status", f"Jarvis {n}: {action.describe()}")
                 if self.executor.execute(action, shot.size):

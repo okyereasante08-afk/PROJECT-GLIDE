@@ -11,6 +11,7 @@ store=False asks the API not to keep the interaction for later retrieval; it doe
 change the free-tier data-use terms.
 """
 import base64
+import logging
 
 from ... import config
 from ..actions import ActionError
@@ -18,17 +19,31 @@ from ..keys import get_key
 from .base import Decision
 from .prompt import REPLY_SCHEMA, SYSTEM_PROMPT, parse_reply, user_prompt
 
+log = logging.getLogger(__name__)
+# Overloaded / rate-limited / temporarily failing: worth trying the next model.
+# (The SDK itself already retries these a few times with backoff before raising.)
+RETRY_WITH_NEXT_MODEL = {429, 500, 502, 503, 504}
+
 
 class GeminiBackend:
     name = "gemini"
 
     def __init__(self, model=config.JARVIS_GEMINI_MODEL, client=None,
                  thinking_level=config.JARVIS_GEMINI_THINKING,
-                 timeout_s=config.JARVIS_MODEL_TIMEOUT_S):
+                 timeout_s=config.JARVIS_MODEL_TIMEOUT_S,
+                 fallbacks=config.JARVIS_GEMINI_FALLBACKS):
         self.model, self.thinking_level, self.timeout_s = model, thinking_level, timeout_s
+        self.models = list(dict.fromkeys([model, *fallbacks]))   # in order, no repeats
         if client is None:
             from google import genai
-            client = genai.Client(api_key=get_key("GEMINI_API_KEY"))
+            from google.genai import types
+            # No hidden SDK retries: by default it retries 429/5xx with backoff, which
+            # turned one overloaded request into a 2-minute wait (measured 2026-12-24).
+            # Moving straight to the next model is faster.
+            client = genai.Client(
+                api_key=get_key("GEMINI_API_KEY"),
+                http_options=types.HttpOptions(
+                    retry_options=types.HttpRetryOptions(attempts=1)))
         self.client = client
 
     def request(self, task, shot, history):
@@ -47,8 +62,23 @@ class GeminiBackend:
             timeout=self.timeout_s,
         )
 
+    def _create(self, request):
+        """Try each model in turn while the error is an overload/rate limit."""
+        for i, model in enumerate(self.models):
+            try:
+                return model, self.client.interactions.create(**dict(request, model=model))
+            except Exception as e:
+                status = getattr(e, "status_code", None)
+                timed_out = "Timeout" in type(e).__name__
+                if not (timed_out or status in RETRY_WITH_NEXT_MODEL) or \
+                        i == len(self.models) - 1:
+                    raise
+                why = "timed out" if timed_out else f"busy (HTTP {status})"
+                log.warning("Gemini %s %s; trying %s", model, why, self.models[i + 1])
+                print(f"Gemini {model} {why}; trying {self.models[i + 1]}")
+
     def next_action(self, task, shot, history):
-        reply = self.client.interactions.create(**self.request(task, shot, history))
+        model, reply = self._create(self.request(task, shot, history))
         text = reply.output_text or ""
         usage = reply.usage
         tin = getattr(usage, "total_input_tokens", None)
@@ -61,4 +91,4 @@ class GeminiBackend:
         except ActionError as e:
             action, error = {}, str(e)
         return Decision(action=action, input_tokens=tin, output_tokens=tout, raw=text,
-                        error=error)
+                        error=error, model=model)

@@ -83,7 +83,7 @@ def main():
             d = backend.next_action(f"Click the '{label}'.", shot, [])
         except Exception as e:  # show API errors (bad key, quota, unknown model) plainly
             print(f"  {label:<16} API error: {type(e).__name__}: {str(e)[:160]}")
-            break
+            continue
         dt = time.perf_counter() - t0
         try:
             if d.error:
