@@ -173,20 +173,14 @@ class ActionExecutor:
     draw a marker where Jarvis would have acted.
 
     Physical-mouse takeover: if the real cursor is found more than takeover_px away from
-    where Jarvis last left it, the user has grabbed the mouse, and Jarvis stops.
-
-    Supervision: if given, nothing is done while the user is not watching; the executor
-    waits (still checking the stop signal) and calls on_wait(reason) when it starts
-    waiting and on_wait(None) when the user is back."""
+    where Jarvis last left it, the user has grabbed the mouse, and Jarvis stops."""
 
     def __init__(self, screen_size, stop, dry_run=config.JARVIS_DRY_RUN, io=None,
-                 on_preview=None, takeover_px=config.TAKEOVER_PX, supervision=None,
-                 on_wait=None):
+                 on_preview=None, takeover_px=config.TAKEOVER_PX):
         self.screen_size, self.stop, self.dry_run = screen_size, stop, dry_run
         self.io = io or PyAutoGuiIO()
         self.on_preview = on_preview
         self.takeover_px = takeover_px
-        self.supervision, self.on_wait = supervision, on_wait
         self.log = []   # (description, screen point or None, dry_run)
         self._expected = None   # where the cursor should be
 
@@ -203,22 +197,6 @@ class ActionExecutor:
                 self.stop.set("physical mouse moved")
                 raise Stopped(self.stop.reason)
 
-    def await_watching(self):
-        """Block while the user is not watching. Returns the seconds waited.
-        Raises Stopped if a stop comes in meanwhile."""
-        sup = self.supervision
-        if sup is None or sup.is_watching():
-            return 0.0
-        t0 = time.monotonic()
-        if self.on_wait:
-            self.on_wait(sup.reason or "not watching")
-        while not sup.wait(0.05):
-            self._check_stop()
-        self._check_stop()
-        if self.on_wait:
-            self.on_wait(None)
-        return time.monotonic() - t0
-
     def _wait(self, seconds):
         end = time.monotonic() + seconds
         while time.monotonic() < end:
@@ -229,7 +207,6 @@ class ActionExecutor:
         """Do one action. Returns True if the task is finished ('done').
         Raises Stopped if the stop signal is set (before or during the action)."""
         self._check_stop()
-        self.await_watching()
         point = (to_screen(action.x, action.y, shot_size, self.screen_size)
                  if action.kind in POINT_KINDS else None)
         self.log.append((action.describe(), point, self.dry_run))
@@ -259,7 +236,6 @@ class ActionExecutor:
             n = config.JARVIS_TYPE_CHUNK
             for i in range(0, len(action.text), n):
                 self._check_stop()
-                self.await_watching()   # looked away mid-text: pause typing
                 self.io.write(action.text[i:i + n])
         elif k == "wait":
             self._wait(action.seconds)

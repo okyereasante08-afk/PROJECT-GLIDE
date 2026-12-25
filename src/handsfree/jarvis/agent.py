@@ -1,15 +1,12 @@
 """Jarvis agent loop (developed for this project).
 
     for each step (at most max_steps):
-        stop?  -> user watching? (else wait) -> screenshot (overlays hidden, downscaled)
+        stop?  -> screenshot (overlays hidden, downscaled)
         stop?  -> ask the model for ONE next action          (slow: seconds)
         stop?  -> validate it (actions.parse_action)
-               -> user watching? (else wait; after a long wait drop the action and
-                  start the step again with a fresh screenshot)
                -> show the marker, then do it (or only show it, in dry run)
                -> wait a moment for the screen to react
     until the model says "done", the user stops it, or the step limit is reached.
-    A dropped action still uses up a step, so the step limit also caps model calls.
 
 Runs on a background thread so the camera loop (and with it the stop gestures) keeps
 running while the model thinks. The thread never touches the Tk windows: it puts events
@@ -23,7 +20,7 @@ import pyautogui
 
 from .. import config
 from .actions import ActionError, ActionExecutor, Stopped, parse_action
-from .safety import StopSignal, Supervision
+from .safety import StopSignal
 from .usage_log import UsageLog
 
 MAX_INVALID_IN_A_ROW = 3
@@ -36,12 +33,9 @@ class JarvisAgent:
         self.backend, self.capture = backend, capture
         self.max_steps, self.settle_s = max_steps, settle_s
         self.stop = StopSignal()
-        self.supervision = Supervision()   # main thread: is the user watching?
         self.events = queue.Queue()
         self.executor = ActionExecutor(screen_size, self.stop, dry_run=dry_run, io=io,
-                                       on_preview=self._preview,
-                                       supervision=self.supervision,
-                                       on_wait=self._on_wait)
+                                       on_preview=self._preview)
         self.log = log or UsageLog()
         self.step_no = 0
         self.outcome = None
@@ -86,12 +80,6 @@ class JarvisAgent:
     def _preview(self, action, point):
         self._emit("preview", (action, point))
 
-    def _on_wait(self, reason):
-        if reason:
-            self._emit("status", f"Jarvis waiting ({reason}): look back at the screen")
-        else:
-            self._emit("status", "Jarvis: you are back, continuing")
-
     def _check(self):
         if self.stop.is_set():
             raise Stopped(self.stop.reason)
@@ -112,7 +100,6 @@ class JarvisAgent:
                 self.step_no += 1
                 n = f"{self.step_no}/{self.max_steps}"
                 self._check()
-                self.executor.await_watching()   # screenshots only while watched
                 shot = self.capture.capture()
                 self._check()
                 self._emit("status", f"Jarvis {n}: thinking...")
@@ -134,15 +121,6 @@ class JarvisAgent:
                         break
                     continue
                 invalid = 0
-                waited = self.executor.await_watching()
-                if waited > config.JARVIS_RESHOOT_AFTER_S:
-                    # The screen may have changed while the user looked away.
-                    self.log.step(decision.input_tokens, decision.output_tokens, model_s,
-                                  f"dropped after {waited:.1f} s wait: {action.describe()}",
-                                  decision.model)
-                    history.append(f"step {self.step_no}: (not done: user looked away;"
-                                   " new screenshot)")
-                    continue
                 self.log.step(decision.input_tokens, decision.output_tokens, model_s,
                               action.describe(), decision.model)
                 history.append(f"step {self.step_no}: {action.describe()}")

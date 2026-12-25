@@ -106,20 +106,6 @@ JARVIS_GEMINI_MODEL = "gemini-helium"
 JARVIS_GEMINI_FALLBACKS = ["gemini-3.6-flash", "gemini-3.8-flash"]
 JARVIS_GEMINI_THINKING = "low"   # minimal | low | medium | high: more = slower, more tokens
 JARVIS_FREE_BACKENDS = {"fake", "ollama", "gemini"}   # cost 0 (Gemini: while on free tier)
-# Jarvis "not watching": looking away or face lost makes Jarvis WAIT (no screenshot, no
-# action) until the user looks back; a head shake still stops it. Look-away limits are
-# degrees from the calibrated neutral pose, much looser than the pointer's test, so
-# glancing at the taskbar or screen edges does not count. Starting guesses: tune from the
-# angles printed when it waits. (Was a stop at 1.3 x pointer range after 0.3 s: stopped
-# too easily, developer, 2026-12-24.)
-JARVIS_CHECK_LOOK_AWAY = True   # False: only a lost face makes Jarvis wait
-JARVIS_AWAY_YAW_DEG = 40.0
-JARVIS_AWAY_PITCH_DEG = 30.0
-JARVIS_AWAY_HOLD_S = 0.5      # turned away this long -> wait
-JARVIS_NO_FACE_HOLD_S = 0.3   # face not visible this long -> wait
-JARVIS_AWAY_TIMEOUT_S = 60.0  # not watching this long -> stop the run
-JARVIS_RESHOOT_AFTER_S = 1.0  # waited longer than this before an action: drop it and take
-                              # a fresh screenshot (the screen may have changed)
 JARVIS_DRY_RUN = True         # True: only SHOW where Jarvis would act, never click/type
 JARVIS_MAX_TYPE_CHARS = 300   # longest text one "type" action may enter
 JARVIS_TYPE_CHUNK = 10        # characters typed between stop checks

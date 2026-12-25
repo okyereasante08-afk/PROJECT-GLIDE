@@ -127,8 +127,8 @@ def test_dry_run_never_touches_mouse_or_keyboard():
 
 def test_stop_before_action():
     stop = StopSignal()
-    stop.set("looked away")
-    with pytest.raises(Stopped, match="looked away"):
+    stop.set("hotkey")
+    with pytest.raises(Stopped, match="hotkey"):
         run({"action": "click", "x": 5, "y": 5}, stop=stop)
 
 
@@ -159,23 +159,3 @@ def test_own_cursor_moves_are_not_a_takeover():
     io.pos = (960, 540)               # the click left the real cursor there
     ex.execute(parse_action({"action": "key", "keys": "enter"}, SHOT), SHOT)
     assert not stop.is_set()
-
-
-def test_typing_pauses_while_user_looks_away():
-    from handsfree.jarvis.safety import Supervision
-    sup, waits = Supervision(), []
-
-    class LookAwayAfterFirstChunk(FakeIO):
-        def write(self, text):
-            super().write(text)
-            if len(self.calls) == 1:
-                sup.update("looked away")
-                import threading
-                threading.Timer(0.1, sup.update, args=(None,)).start()
-
-    io = LookAwayAfterFirstChunk()
-    ex = ActionExecutor(SCREEN, StopSignal(), dry_run=False, io=io, supervision=sup,
-                        on_wait=waits.append)
-    ex.execute(parse_action({"action": "type", "text": "a" * 25}, SHOT), SHOT)
-    assert [c[1] for c in io.calls] == ["a" * 10, "a" * 10, "a" * 5]   # all typed
-    assert waits == ["looked away", None]                              # after a pause
