@@ -11,7 +11,6 @@ store=False asks the API not to keep the interaction for later retrieval; it doe
 change the free-tier data-use terms.
 """
 import base64
-import logging
 
 from ... import config
 from ..actions import ActionError
@@ -19,9 +18,8 @@ from ..keys import get_key
 from .base import Decision
 from .prompt import REPLY_SCHEMA, SYSTEM_PROMPT, parse_reply, user_prompt
 
-log = logging.getLogger(__name__)
 # Overloaded / rate-limited / temporarily failing: worth trying the next model.
-# (The SDK itself already retries these a few times with backoff before raising.)
+# (SDK auto-retries are switched off below.)
 RETRY_WITH_NEXT_MODEL = {429, 500, 502, 503, 504}
 
 
@@ -74,8 +72,10 @@ class GeminiBackend:
                         i == len(self.models) - 1:
                     raise
                 why = "timed out" if timed_out else f"busy (HTTP {status})"
-                log.warning("Gemini %s %s; trying %s", model, why, self.models[i + 1])
-                print(f"Gemini {model} {why}; trying {self.models[i + 1]}")
+                detail = " ".join(str(e).split())[:160]   # e.g. which quota ran out
+                # print only: log.warning also reached the console (no handler set),
+                # so every line appeared twice.
+                print(f"Gemini {model} {why}; trying {self.models[i + 1]}\n  ({detail})")
 
     def next_action(self, task, shot, history):
         model, reply = self._create(self.request(task, shot, history))
