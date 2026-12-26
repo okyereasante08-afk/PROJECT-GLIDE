@@ -94,17 +94,24 @@ SHAKE_BASELINE_TAU_S = 1.0
 
 # --- Jarvis safety ---
 JARVIS_ENABLED = True         # show the Jarvis toolbar button
-JARVIS_BACKEND = "gemini"     # "fake" (scripted, no model) | "gemini"; later "ollama", "claude"
+JARVIS_BACKEND = "ollama"     # "fake" (scripted, no model) | "gemini" | "ollama"; later "claude"
 JARVIS_MAX_STEPS = 15         # Jarvis stops after this many model calls
 JARVIS_DEMO_TASK = "open Chrome and search for KNUST"   # until voice input (stage 8)
 JARVIS_SETTLE_S = 1.0         # pause after each action so the screen can react
 JARVIS_MODEL_TIMEOUT_S = 30   # per model: then try the next fallback model
 # Gemini: model id from https://aistudio.google.com/docs/pricing (free tier, checked
-# 2026-12-24). Run experiments/gemini_check.py to see which models your key can use.
+# 2026-12-24). Run experiments/model_check.py gemini --list to see which models your key can use.
 JARVIS_GEMINI_MODEL = "gemini-helium"
 # Tried in order when the model above is overloaded (503) or rate-limited (429).
 JARVIS_GEMINI_FALLBACKS = ["gemini-3.6-flash", "gemini-3.8-flash"]
 JARVIS_GEMINI_THINKING = "low"   # minimal | low | medium | high: more = slower, more tokens
+# Ollama (local, CPU): app installed in D:\Ollama, models in OLLAMA_MODELS (D:).
+# Model tag from https://ollama.com/library/qwen3-vl (2B, ~1.9 GB, fits 8 GB RAM).
+JARVIS_OLLAMA_MODEL = "qwen3-vl:2b-instruct"
+JARVIS_OLLAMA_URL = "http://localhost:11434"
+JARVIS_OLLAMA_TIMEOUT_S = 600    # CPU inference is slow; first call also loads the model
+JARVIS_OLLAMA_KEEP_ALIVE = "10m" # keep the model in RAM between steps
+JARVIS_OLLAMA_NUM_CTX = 4096     # context window: screenshot + prompt fit; larger = more RAM
 JARVIS_FREE_BACKENDS = {"fake", "ollama", "gemini"}   # cost 0 (Gemini: while on free tier)
 JARVIS_DRY_RUN = True         # True: only SHOW where Jarvis would act, never click/type
 JARVIS_MAX_TYPE_CHARS = 300   # longest text one "type" action may enter

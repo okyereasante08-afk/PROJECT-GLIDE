@@ -1,13 +1,15 @@
-"""Jarvis stage 5 check: Gemini key, model access, speed and pointing accuracy.
+"""Jarvis backend check: model access, speed and pointing accuracy (any backend).
 
 Sends a SYNTHETIC test image (a fake page with labelled buttons at known positions),
-never your real screen. For each target it asks the Gemini backend to click it and
-reports whether the click landed inside the button, the model time and tokens.
+never your real screen. For each target it asks the backend to click it and reports
+whether the click landed inside the button, the model time and tokens.
 
-Run:  .venv\\Scripts\\python.exe experiments\\gemini_check.py          (uses the config model)
-      .venv\\Scripts\\python.exe experiments\\gemini_check.py --list   (list models your key can use)
-      .venv\\Scripts\\python.exe experiments\\gemini_check.py gemini-3.6-flash
-Needs GEMINI_API_KEY in .env. Free tier: requests count against your daily limit.
+Run:  .venv\\Scripts\\python.exe experiments\\model_check.py gemini           (config model)
+      .venv\\Scripts\\python.exe experiments\\model_check.py gemini gemini-3.6-flash
+      .venv\\Scripts\\python.exe experiments\\model_check.py gemini --list    (models your key can use)
+      .venv\\Scripts\\python.exe experiments\\model_check.py ollama [model] [--n 6]
+Gemini needs GEMINI_API_KEY in .env (free tier: requests count against your limits).
+Ollama needs the Ollama app running and the model pulled.
 """
 import sys
 import time
@@ -16,7 +18,6 @@ from PIL import Image, ImageDraw, ImageFont
 
 from handsfree import config
 from handsfree.jarvis.actions import ActionError, parse_action
-from handsfree.jarvis.backends.gemini import GeminiBackend
 from handsfree.jarvis.screen import Screenshot
 
 W, H = 1280, 720
@@ -60,6 +61,12 @@ def draw_page():
 
 def main():
     args = sys.argv[1:]
+    n = len(TARGETS)
+    if "--n" in args:
+        i = args.index("--n")
+        n = int(args[i + 1])
+        del args[i:i + 2]
+    name = args.pop(0) if args else config.JARVIS_BACKEND
     if args[:1] == ["--list"]:
         from google import genai
         from handsfree.jarvis.keys import get_key
@@ -68,16 +75,24 @@ def main():
             if "generateContent" in (m.supported_actions or []) or not m.supported_actions:
                 print(m.name.removeprefix("models/"))
         return
-    model = args[0] if args else config.JARVIS_GEMINI_MODEL
-    backend = GeminiBackend(model=model)
+    if name == "gemini":
+        from handsfree.jarvis.backends.gemini import GeminiBackend
+        backend = GeminiBackend(**({"model": args[0]} if args else {}))
+        about = f"thinking {backend.thinking_level}"
+    elif name == "ollama":
+        from handsfree.jarvis.backends.ollama import OllamaBackend
+        backend = OllamaBackend(**({"model": args[0]} if args else {}))
+        about = "local CPU (first request also loads the model)"
+    else:
+        sys.exit(f"unknown backend {name!r}")
     img = draw_page()
-    out = config.JARVIS_LOG_DIR / "gemini_check_page.png"
+    out = config.JARVIS_LOG_DIR / "model_check_page.png"
     out.parent.mkdir(parents=True, exist_ok=True)
     img.save(out)
     shot = Screenshot(img, (W, H), time.time(), 0.0)
-    print(f"Model {model}, thinking {backend.thinking_level}; test page saved to {out}")
+    print(f"{name} model {backend.model}, {about}; test page saved to {out}")
     hits = 0
-    for label, (x0, y0, x1, y1) in TARGETS:
+    for label, (x0, y0, x1, y1) in TARGETS[:n]:
         t0 = time.perf_counter()
         try:
             d = backend.next_action(f"Click the '{label}'.", shot, [])
@@ -96,8 +111,9 @@ def main():
                   f"{dt:4.1f} s  tokens in/out {d.input_tokens}/{d.output_tokens}")
         except ActionError as e:
             print(f"  {label:<16} INVALID ({e}); raw: {d.raw[:100]!r}")
-        time.sleep(1.0)   # stay gentle with free-tier per-minute limits
-    print(f"Hits: {hits}/{len(TARGETS)}")
+        if name == "gemini":
+            time.sleep(1.0)   # stay gentle with free-tier per-minute limits
+    print(f"Hits: {hits}/{n}")
 
 
 if __name__ == "__main__":

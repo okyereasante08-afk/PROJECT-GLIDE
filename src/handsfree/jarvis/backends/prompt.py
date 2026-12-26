@@ -1,5 +1,5 @@
-"""Shared prompt, reply schema and reply parsing for JSON-replying vision models
-(Gemini now, Ollama later). Developed for this project.
+"""Shared prompt, reply schemas and reply parsing for JSON-replying vision models
+(Gemini, Ollama). Developed for this project.
 
 Coordinates: the model answers x, y on a 0-1000 scale across the screenshot's width and
 height (Gemini models are trained on this convention for pointing and boxes). They are
@@ -62,6 +62,28 @@ REPLY_SCHEMA = {
     },
     "required": ["action", "reason"],
 }
+
+
+def _variant(kinds, **fields):
+    props = {"action": {"type": "string", "enum": sorted(kinds)},
+             "reason": {"type": "string"}, **fields}
+    return {"type": "object", "properties": props, "required": list(props)}
+
+
+_XY = {"x": {"type": "integer", "minimum": 0, "maximum": SCALE},
+       "y": {"type": "integer", "minimum": 0, "maximum": SCALE}}
+# Stricter schema, one shape per action with every field required: small local models
+# given REPLY_SCHEMA often left out x/y (measured 2026-12-26, qwen3-vl 2B: 2/2 clicks
+# without coordinates). "reason" comes before the coordinates, so the model names the
+# element first and then points at it.
+STRICT_REPLY_SCHEMA = {"anyOf": [
+    _variant(actions.POINT_KINDS - {"scroll"}, **_XY),
+    _variant({"scroll"}, **_XY, amount={"type": "integer"}),
+    _variant({"type"}, text={"type": "string"}),
+    _variant({"key"}, keys={"type": "string"}),
+    _variant({"wait"}, seconds={"type": "number"}),
+    _variant({"done"}, text={"type": "string"}),
+]}
 
 
 def user_prompt(task, history, max_history=10):
