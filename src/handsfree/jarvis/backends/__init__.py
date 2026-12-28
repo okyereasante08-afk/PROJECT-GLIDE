@@ -14,4 +14,7 @@ def make_backend(name=None):
     if name == "ollama":
         from .ollama import OllamaBackend
         return OllamaBackend()
+    if name == "claude":
+        from .claude import ClaudeBackend
+        return ClaudeBackend()
     raise ValueError(f"Jarvis backend {name!r} is not available yet")

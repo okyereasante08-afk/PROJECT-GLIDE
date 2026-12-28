@@ -8,8 +8,10 @@ Run:  .venv\\Scripts\\python.exe experiments\\model_check.py gemini           (c
       .venv\\Scripts\\python.exe experiments\\model_check.py gemini gemini-3.6-flash
       .venv\\Scripts\\python.exe experiments\\model_check.py gemini --list    (models your key can use)
       .venv\\Scripts\\python.exe experiments\\model_check.py ollama [model] [--n 6]
+      .venv\\Scripts\\python.exe experiments\\model_check.py claude [model] [--n 6]
 Gemini needs GEMINI_API_KEY in .env (free tier: requests count against your limits).
 Ollama needs the Ollama app running and the model pulled.
+Claude needs ANTHROPIC_API_KEY in .env and Console credits (paid per token).
 """
 import sys
 import time
@@ -83,6 +85,10 @@ def main():
         from handsfree.jarvis.backends.ollama import OllamaBackend
         backend = OllamaBackend(**({"model": args[0]} if args else {}))
         about = "local CPU (first request also loads the model)"
+    elif name == "claude":
+        from handsfree.jarvis.backends.claude import ClaudeBackend
+        backend = ClaudeBackend(**({"model": args[0]} if args else {}))
+        about = f"effort {backend.effort} (paid: ~$0.001 per target with Haiku 5.5)"
     else:
         sys.exit(f"unknown backend {name!r}")
     img = draw_page()
@@ -104,7 +110,7 @@ def main():
         try:
             d = backend.next_action(f"Click the '{label}'.", shot, [])
         except Exception as e:  # show API errors (bad key, quota, unknown model) plainly
-            print(f"  {label:<16} API error: {type(e).__name__}: {str(e)[:160]}")
+            print(f"  {label:<16} API error: {type(e).__name__}: {str(e)[:300]}")
             continue
         dt = time.perf_counter() - t0
         try:

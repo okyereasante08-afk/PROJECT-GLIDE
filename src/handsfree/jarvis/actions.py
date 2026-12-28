@@ -30,7 +30,11 @@ KINDS = POINT_KINDS | {"type", "key", "wait", "done"}
 KEY_ALIASES = {"control": "ctrl", "return": "enter", "escape": "esc", "windows": "win",
                "super": "win", "cmd": "win", "meta": "win", "page_down": "pagedown",
                "page_up": "pageup", "arrowup": "up", "arrowdown": "down",
-               "arrowleft": "left", "arrowright": "right"}
+               "arrowleft": "left", "arrowright": "right",
+               # X11/xdotool names, as used by Claude's computer-use tool
+               "super_l": "win", "super_r": "win", "control_l": "ctrl", "control_r": "ctrl",
+               "alt_l": "alt", "alt_r": "alt", "shift_l": "shift", "shift_r": "shift",
+               "prior": "pageup", "next": "pagedown", "kp_enter": "enter"}
 MAX_KEYS = 4
 
 

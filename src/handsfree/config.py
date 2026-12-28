@@ -94,7 +94,7 @@ SHAKE_BASELINE_TAU_S = 1.0
 
 # --- Jarvis safety ---
 JARVIS_ENABLED = True         # show the Jarvis toolbar button
-JARVIS_BACKEND = "ollama"     # "fake" (scripted, no model) | "gemini" | "ollama"; later "claude"
+JARVIS_BACKEND = "claude"     # "fake" (scripted, no model) | "gemini" | "ollama" | "claude"
 JARVIS_MAX_STEPS = 15         # Jarvis stops after this many model calls
 JARVIS_DEMO_TASK = "open Chrome and search for KNUST"   # until voice input (stage 8)
 JARVIS_SETTLE_S = 1.0         # pause after each action so the screen can react
@@ -114,6 +114,12 @@ JARVIS_OLLAMA_KEEP_ALIVE = "10m" # keep the model in RAM between steps
 JARVIS_OLLAMA_NUM_CTX = 4096     # context window: screenshot + prompt fit; larger = more RAM
 JARVIS_OLLAMA_SHOT_MAX = (960, 540)  # smaller screenshots for the local model: fewer image
                                      # tokens on a slow CPU (1280x720 took ~100 s/step live)
+# Claude (paid API, key ANTHROPIC_API_KEY in .env). Model and computer-use toolset from
+# platform.claude.com docs (checked 2026-12-28): Haiku 5.5 = current Haiku, GA toolset.
+JARVIS_CLAUDE_MODEL = "claude-haiku-5-5"
+JARVIS_CLAUDE_EFFORT = "low"     # low | medium | high: thinking depth (more = slower, dearer)
+JARVIS_CLAUDE_MAX_TOKENS = 4096  # per reply, incl. thinking
+JARVIS_CLAUDE_TIMEOUT_S = 60
 JARVIS_FREE_BACKENDS = {"fake", "ollama", "gemini"}   # cost 0 (Gemini: while on free tier)
 JARVIS_DRY_RUN = False        # True: only SHOW where Jarvis would act, never click/type
 # Confirm each step: Jarvis shows the marker and waits; double nod = do it, head shake = stop.
@@ -133,7 +139,10 @@ JARVIS_LOG_DIR = PROJECT_ROOT / "data" / "jarvis_logs"   # git-ignored
 JARVIS_SAVE_SHOTS = False     # also save each step's screenshot there (may hold private info)
 # Model prices in USD per million tokens: (input, output). Only add values copied from the
 # provider's official pricing page, with the date checked. Unknown model = cost left blank.
-JARVIS_PRICES_USD_PER_MTOK = {}
+# (input, output) USD per million tokens, only from official pricing pages.
+# Claude Haiku 5.5: https://platform.claude.com/docs/en/about-claude/pricing, checked
+# 2026-12-28, prompts up to 100,000 tokens (Jarvis prompts are ~6-7k).
+JARVIS_PRICES_USD_PER_MTOK = {"claude-haiku-5-5": (0.10, 0.50)}
 
 # --- On-screen keyboard ---
 KEY_DWELL_TIME_S = 0.85       # seconds per key (None = same as the click dwell time)
