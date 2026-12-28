@@ -4,7 +4,9 @@
         stop?  -> screenshot (overlays hidden, downscaled)
         stop?  -> ask the model for ONE next action          (slow: seconds)
         stop?  -> validate it (actions.parse_action)
-               -> show the marker, then do it (or only show it, in dry run)
+               -> same action as the last (max_repeats - 1) steps? -> stop ("stuck")
+               -> show the marker; in confirm mode wait for the user's OK (double nod);
+                  then do it (or only show it, in dry run)
                -> wait a moment for the screen to react
     until the model says "done", the user stops it, or the step limit is reached.
 
@@ -29,13 +31,19 @@ MAX_INVALID_IN_A_ROW = 3
 class JarvisAgent:
     def __init__(self, backend, capture, screen_size, dry_run=config.JARVIS_DRY_RUN,
                  max_steps=config.JARVIS_MAX_STEPS, settle_s=config.JARVIS_SETTLE_S,
-                 log=None, io=None):
+                 log=None, io=None, confirm=config.JARVIS_CONFIRM_STEPS,
+                 confirm_timeout_s=config.JARVIS_CONFIRM_TIMEOUT_S,
+                 max_repeats=config.JARVIS_MAX_REPEATS):
         self.backend, self.capture = backend, capture
         self.max_steps, self.settle_s = max_steps, settle_s
+        self.max_repeats, self.confirm_timeout_s = max_repeats, confirm_timeout_s
         self.stop = StopSignal()
         self.events = queue.Queue()
+        self._confirmed = threading.Event()
+        self._awaiting = False
         self.executor = ActionExecutor(screen_size, self.stop, dry_run=dry_run, io=io,
-                                       on_preview=self._preview)
+                                       on_preview=self._preview,
+                                       confirm=self._confirm if confirm else None)
         self.log = log or UsageLog()
         self.step_no = 0
         self.outcome = None
@@ -59,13 +67,27 @@ class JarvisAgent:
         if self.running:
             self.stop.set(reason)
 
+    @property
+    def awaiting_confirm(self):
+        """True while an action is shown and waits for the user's OK."""
+        return self._awaiting
+
+    def confirm(self):
+        """Main thread: the user confirmed the shown action (double nod).
+        Returns True if an action was waiting for it."""
+        if not self._awaiting:
+            return False
+        self._confirmed.set()
+        return True
+
     def join(self, timeout=None):
         if self._thread:
             self._thread.join(timeout)
 
     def poll(self):
         """Main thread: all events since the last call, as (kind, data) tuples.
-        kinds: 'status' (text), 'preview' (action, screen point), 'finished' (outcome)."""
+        kinds: 'status' (text), 'preview' (action, screen point), 'confirm' (action,
+        screen point: waiting for the user's OK), 'finished' (outcome)."""
         out = []
         while True:
             try:
@@ -79,6 +101,22 @@ class JarvisAgent:
 
     def _preview(self, action, point):
         self._emit("preview", (action, point))
+
+    def _confirm(self, action, point):
+        """Executor hook (Jarvis thread): block until confirm(), a stop, or timeout."""
+        self._confirmed.clear()
+        self._awaiting = True
+        self._emit("confirm", (action, point))
+        deadline = time.monotonic() + self.confirm_timeout_s
+        try:
+            while not self._confirmed.wait(0.05):
+                self.executor._check_stop()
+                if time.monotonic() > deadline:
+                    self.stop.set(f"not confirmed within {self.confirm_timeout_s:g} s")
+                    raise Stopped(self.stop.reason)
+        finally:
+            self._awaiting = False
+        self._emit("status", f"Jarvis: confirmed, doing {action.describe()}")
 
     def _check(self):
         if self.stop.is_set():
@@ -94,6 +132,7 @@ class JarvisAgent:
         b = self.backend
         self.log.start_run(b.name, b.model, task)
         history, invalid, outcome = [], 0, "step limit reached"
+        last, repeats = None, 0
         try:
             self.executor.begin()
             while self.step_no < self.max_steps:
@@ -121,6 +160,13 @@ class JarvisAgent:
                         break
                     continue
                 invalid = 0
+                repeats = repeats + 1 if action.describe() == last else 1
+                last = action.describe()
+                if self.max_repeats and repeats >= self.max_repeats:
+                    self.log.step(decision.input_tokens, decision.output_tokens, model_s,
+                                  f"stuck: {last}", decision.model)
+                    outcome = f"stuck: '{last}' {repeats} times in a row"
+                    break
                 self.log.step(decision.input_tokens, decision.output_tokens, model_s,
                               action.describe(), decision.model)
                 history.append(f"step {self.step_no}: {action.describe()}")

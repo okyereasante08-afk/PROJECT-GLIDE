@@ -20,6 +20,7 @@ from .prompt import STRICT_REPLY_SCHEMA, SYSTEM_PROMPT, parse_reply, user_prompt
 
 class OllamaBackend:
     name = "ollama"
+    shot_max = config.JARVIS_OLLAMA_SHOT_MAX   # smaller screenshots: faster on a CPU
 
     def __init__(self, model=config.JARVIS_OLLAMA_MODEL, url=config.JARVIS_OLLAMA_URL,
                  timeout_s=config.JARVIS_OLLAMA_TIMEOUT_S, post=None):

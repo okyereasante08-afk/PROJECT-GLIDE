@@ -173,14 +173,19 @@ class ActionExecutor:
     draw a marker where Jarvis would have acted.
 
     Physical-mouse takeover: if the real cursor is found more than takeover_px away from
-    where Jarvis last left it, the user has grabbed the mouse, and Jarvis stops."""
+    where Jarvis last left it, the user has grabbed the mouse, and Jarvis stops.
+
+    confirm: optional confirm(action, screen_point), called after the preview and before
+    any real action (not in dry run). It blocks until the user confirms, or raises
+    Stopped."""
 
     def __init__(self, screen_size, stop, dry_run=config.JARVIS_DRY_RUN, io=None,
-                 on_preview=None, takeover_px=config.TAKEOVER_PX):
+                 on_preview=None, takeover_px=config.TAKEOVER_PX, confirm=None):
         self.screen_size, self.stop, self.dry_run = screen_size, stop, dry_run
         self.io = io or PyAutoGuiIO()
         self.on_preview = on_preview
         self.takeover_px = takeover_px
+        self.confirm = confirm
         self.log = []   # (description, screen point or None, dry_run)
         self._expected = None   # where the cursor should be
 
@@ -216,6 +221,9 @@ class ActionExecutor:
             return True
         if self.dry_run:
             return False
+        if self.confirm and action.kind != "wait":   # nothing to approve in a wait
+            self.confirm(action, point)
+            self._check_stop()
 
         k = action.kind
         if point is not None:

@@ -86,13 +86,20 @@ def main():
     else:
         sys.exit(f"unknown backend {name!r}")
     img = draw_page()
+    # Same size the app would send this backend (e.g. Ollama: smaller, faster on a CPU).
+    sw, sh = getattr(backend, "shot_max", None) or (W, H)
+    k = min(sw / W, sh / H, 1.0)
+    if k < 1.0:
+        img = img.resize((round(W * k), round(H * k)), Image.LANCZOS)
     out = config.JARVIS_LOG_DIR / "model_check_page.png"
     out.parent.mkdir(parents=True, exist_ok=True)
     img.save(out)
-    shot = Screenshot(img, (W, H), time.time(), 0.0)
-    print(f"{name} model {backend.model}, {about}; test page saved to {out}")
+    shot = Screenshot(img, img.size, time.time(), 0.0)
+    print(f"{name} model {backend.model}, {about}, image {img.size[0]}x{img.size[1]}; "
+          f"test page saved to {out}")
     hits = 0
-    for label, (x0, y0, x1, y1) in TARGETS[:n]:
+    for label, rect in TARGETS[:n]:
+        x0, y0, x1, y1 = (round(v * k) for v in rect)
         t0 = time.perf_counter()
         try:
             d = backend.next_action(f"Click the '{label}'.", shot, [])

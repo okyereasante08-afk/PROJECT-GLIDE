@@ -52,11 +52,13 @@ class FakeIO:
         pass
 
 
-def make(script, tmp_path, dry_run=False, max_steps=15, think_s=0.0, backend=None):
+def make(script, tmp_path, dry_run=False, max_steps=15, think_s=0.0, backend=None,
+         confirm=False, max_repeats=0, confirm_timeout_s=60.0):
     io = FakeIO()
     agent = JarvisAgent(backend or ScriptedBackend(script, think_s=think_s), FakeCapture(),
                         SCREEN, dry_run=dry_run, max_steps=max_steps, settle_s=0.0,
-                        log=UsageLog(tmp_path), io=io)
+                        log=UsageLog(tmp_path), io=io, confirm=confirm,
+                        confirm_timeout_s=confirm_timeout_s, max_repeats=max_repeats)
     return agent, io
 
 
@@ -144,3 +146,69 @@ def test_cannot_start_twice(tmp_path):
     assert agent.start("a") and not agent.start("b")
     agent.request_stop("test")
     agent.join(5)
+
+
+def wait_until(cond, timeout=3.0):
+    end = time.monotonic() + timeout
+    while not cond():
+        assert time.monotonic() < end, "timed out"
+        time.sleep(0.01)
+
+
+def test_confirm_mode_acts_only_after_the_users_ok(tmp_path):
+    agent, io = make([CLICK, {"action": "type", "text": "hi"}, {"action": "done"}],
+                     tmp_path, confirm=True)
+    agent.start("t")
+    wait_until(lambda: agent.awaiting_confirm)
+    time.sleep(0.1)
+    assert io.calls == []                      # shown, but not done yet
+    assert agent.confirm()
+    wait_until(lambda: len(io.calls) == 1 and agent.awaiting_confirm)
+    assert io.calls == [("click", 960, 540)]
+    agent.confirm()
+    agent.join(5)
+    assert agent.outcome.startswith("done") and io.calls[-1] == ("write", "hi")
+    kinds = [k for k, _ in agent.poll()]
+    assert kinds.count("confirm") == 2         # 'done' needs no confirmation
+
+
+def test_confirm_without_a_waiting_action_does_nothing(tmp_path):
+    agent, _ = make([CLICK], tmp_path, confirm=True)
+    assert agent.confirm() is False
+
+
+def test_shake_while_waiting_for_confirmation_stops(tmp_path):
+    agent, io = make([CLICK], tmp_path, confirm=True)
+    agent.start("t")
+    wait_until(lambda: agent.awaiting_confirm)
+    agent.request_stop("head shake")
+    agent.join(5)
+    assert agent.outcome == "stopped: head shake" and io.calls == []
+
+
+def test_no_confirmation_times_out(tmp_path):
+    agent, io = make([CLICK], tmp_path, confirm=True, confirm_timeout_s=0.2)
+    finish(agent)
+    assert agent.outcome == "stopped: not confirmed within 0.2 s" and io.calls == []
+
+
+def test_wait_needs_no_confirmation(tmp_path):
+    agent, io = make([{"action": "wait", "seconds": 0.01}, {"action": "done"}], tmp_path,
+                     confirm=True)
+    finish(agent)
+    assert agent.outcome.startswith("done")
+
+
+def test_same_action_three_times_is_stuck(tmp_path):
+    typing = {"action": "type", "text": "KNUST"}
+    agent, io = make([CLICK, typing, typing, typing, typing], tmp_path, max_repeats=3)
+    finish(agent)
+    assert agent.outcome == "stuck: 'type 'KNUST'' 3 times in a row"
+    assert io.calls == [("click", 960, 540), ("write", "KNUST"), ("write", "KNUST")]
+
+
+def test_repeats_must_be_in_a_row(tmp_path):
+    a, b = {"action": "key", "keys": "down"}, {"action": "key", "keys": "up"}
+    agent, io = make([a, a, b, a, a, {"action": "done"}], tmp_path, max_repeats=3)
+    finish(agent)
+    assert agent.outcome.startswith("done") and len(io.calls) == 5

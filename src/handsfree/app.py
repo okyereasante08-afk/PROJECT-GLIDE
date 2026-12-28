@@ -163,18 +163,30 @@ class HandsFreeApp:
         self.ui.ring.clear()
         self.pointer = None
         self.shake.reset()
-        mode = "DRY RUN" if self.jarvis.executor.dry_run else "LIVE"
+        self.nod.reset()
+        ex = self.jarvis.executor
+        mode = ("DRY RUN" if ex.dry_run else
+                "LIVE, confirm each step" if ex.confirm else "LIVE, no confirmation")
         print(f"Jarvis started ({mode}, backend {self.jarvis.backend.name}): {task!r}")
-        print("  Stop: shake head, F9, or move the physical mouse.")
+        if ex.confirm and not ex.dry_run:
+            print("  Each step: double nod = do it. Stop: shake head, F9, or the mouse.")
+        else:
+            print("  Stop: shake head, F9, or move the physical mouse.")
         self.jarvis.start(task)
         self.jarvis_status = "Jarvis: starting..."
         beep()
         self.refresh_toolbar()
 
-    def watch_jarvis(self, yaw, now):
-        """While Jarvis runs: only look for the head shake that stops it."""
+    def watch_jarvis(self, yaw, pitch, now):
+        """While Jarvis runs: head shake = stop; double nod = confirm the shown action."""
         if config.SHAKE_ENABLED and self.shake.update(yaw, now):
             self.jarvis.request_stop("head shake")
+            return
+        # Track nods all the time (baseline), but only a nod made while an action is
+        # waiting counts as a confirmation.
+        if self.nod.update(pitch, now) and self.jarvis.confirm():
+            print("Jarvis: confirmed (double nod)")
+            beep()
 
     def step_jarvis(self, now):
         """Main thread: show what the Jarvis thread reported."""
@@ -193,6 +205,13 @@ class HandsFreeApp:
                     caption += "\n" + action.reason
                 self.ui.marker.show(*(point or centre), caption)
                 self.marker_hide_at = None
+            elif kind == "confirm":
+                action, point = data
+                caption = f"{action.describe()}\n{action.reason}\nNOD TWICE = do it  |  SHAKE = stop"
+                self.ui.marker.show(*(point or centre), caption, colour="#ffc800")
+                self.marker_hide_at = None
+                self.jarvis_status = f"Jarvis: nod to confirm {action.describe()}"
+                print(f"Jarvis waits: {action.describe()} ({action.reason}) - double nod to do it")
             elif kind == "finished":
                 print(f"Jarvis finished: {data}")
                 print("Head control is PAUSED: shake head or F9 to resume.")
@@ -512,7 +531,7 @@ class HandsFreeApp:
                             self.ui.show_toolbar(self.mapper.name, self.dictation_state(),
                                                  self.jarvis_state())
                     elif self.jarvis is not None and self.jarvis.running:
-                        self.watch_jarvis(yaw, now)
+                        self.watch_jarvis(yaw, pitch, now)
                     else:
                         try:
                             if config.SHAKE_ENABLED and self.shake.update(yaw, now):
@@ -573,7 +592,7 @@ class HandsFreeApp:
                         (0, 140, 255) if self.dwell_on else (200, 200, 200))
                     if self.jarvis_status:
                         put(frame, self.jarvis_status[:60], 6, (0, 140, 255))
-                        put(frame, "JARVIS: shake head / F9 = stop", 7,
+                        put(frame, "JARVIS: nod x2 = do it, shake / F9 = stop", 7,
                             (0, 0, 255))
                     elif self.head_scroll.active:
                         put(frame, "HEAD SCROLL: tilt up/down, double nod to stop", 6,
@@ -591,6 +610,11 @@ class HandsFreeApp:
                 self.ui.update()
                 if not self.handle_preview_key(cv2.waitKey(1) & 0xFF, now):
                     break
+                if self.jarvis is not None and self.jarvis.running:
+                    # Fewer camera frames while Jarvis runs: the local model needs the CPU.
+                    spare = 1.0 / config.JARVIS_CAMERA_FPS - (time.perf_counter() - now)
+                    if spare > 0:
+                        time.sleep(spare)
 
 
 def preview_hwnd():
@@ -608,7 +632,11 @@ def make_jarvis(ui, screen_w, screen_h):
     def hidden_windows():
         return [h for h in (*ui.overlay_hwnds(), preview_hwnd()) if h]
 
-    return JarvisAgent(make_backend(), ScreenCapture(hidden_windows), (screen_w, screen_h))
+    backend = make_backend()
+    # Some backends want smaller screenshots (e.g. the local model on a slow CPU).
+    shot_max = getattr(backend, "shot_max", None) or config.JARVIS_SHOT_MAX
+    return JarvisAgent(backend, ScreenCapture(hidden_windows, max_size=shot_max),
+                       (screen_w, screen_h))
 
 
 def run():

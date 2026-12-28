@@ -112,8 +112,18 @@ JARVIS_OLLAMA_URL = "http://localhost:11434"
 JARVIS_OLLAMA_TIMEOUT_S = 600    # CPU inference is slow; first call also loads the model
 JARVIS_OLLAMA_KEEP_ALIVE = "10m" # keep the model in RAM between steps
 JARVIS_OLLAMA_NUM_CTX = 4096     # context window: screenshot + prompt fit; larger = more RAM
+JARVIS_OLLAMA_SHOT_MAX = (960, 540)  # smaller screenshots for the local model: fewer image
+                                     # tokens on a slow CPU (1280x720 took ~100 s/step live)
 JARVIS_FREE_BACKENDS = {"fake", "ollama", "gemini"}   # cost 0 (Gemini: while on free tier)
-JARVIS_DRY_RUN = True         # True: only SHOW where Jarvis would act, never click/type
+JARVIS_DRY_RUN = False        # True: only SHOW where Jarvis would act, never click/type
+# Confirm each step: Jarvis shows the marker and waits; double nod = do it, head shake = stop.
+# Replaced dry run for live testing (developer's choice, 2026-12-28). Keep True unless
+# dry run is on: with both off Jarvis acts on its own.
+JARVIS_CONFIRM_STEPS = True
+JARVIS_CONFIRM_TIMEOUT_S = 60.0  # no nod within this time = stop
+JARVIS_MAX_REPEATS = 3        # same action this many times in a row = stuck, stop
+JARVIS_CAMERA_FPS = 10        # camera loop rate while Jarvis runs (frees CPU for the model;
+                              # enough for shake and nod detection)
 JARVIS_MAX_TYPE_CHARS = 300   # longest text one "type" action may enter
 JARVIS_TYPE_CHUNK = 10        # characters typed between stop checks
 JARVIS_MAX_SCROLL = 15        # most wheel notches one "scroll" action may send

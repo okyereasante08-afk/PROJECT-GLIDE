@@ -94,3 +94,8 @@ def test_strict_schema_covers_every_action_and_requires_coordinates():
         assert v["required"][:2] == ["action", "reason"]    # names the target first
         if kinds & POINT_KINDS:
             assert {"x", "y"} <= set(v["required"])
+
+
+def test_ollama_gets_smaller_screenshots():
+    from handsfree import config
+    assert OllamaBackend.shot_max == config.JARVIS_OLLAMA_SHOT_MAX
