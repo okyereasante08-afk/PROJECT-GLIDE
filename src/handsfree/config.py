@@ -96,7 +96,9 @@ SHAKE_BASELINE_TAU_S = 1.0
 JARVIS_ENABLED = True         # show the Jarvis toolbar button
 JARVIS_BACKEND = "claude"     # "fake" (scripted, no model) | "gemini" | "ollama" | "claude"
 JARVIS_MAX_STEPS = 15         # Jarvis stops after this many model calls
-JARVIS_DEMO_TASK = "open Chrome and search for KNUST"   # until voice input (stage 8)
+JARVIS_VOICE_TASK = True      # Jarvis button: speak the task (False: use the demo task)
+JARVIS_DEMO_TASK = "open Chrome and search for KNUST"   # used when voice is off/unavailable
+JARVIS_TASK_CONFIRM_S = 20.0  # spoken task shown this long for a nod (start) or shake (cancel)
 JARVIS_SETTLE_S = 1.0         # pause after each action so the screen can react
 JARVIS_MODEL_TIMEOUT_S = 30   # per model: then try the next fallback model
 # Gemini: model id from https://aistudio.google.com/docs/pricing (free tier, checked
@@ -152,3 +154,12 @@ KEYBOARD_MAX_W_PX = 1500
 # --- Dictation (speech to text, faster-whisper) ---
 WHISPER_MODEL = "base.en"     # English-only. "tiny.en" = faster/less accurate, "small.en" = slower/better
 DICTATION_MAX_S = 30.0        # recording stops by itself after this long
+MIC_DEVICE = None             # None = Windows default; or a device number/name from
+                              # experiments/mic_check.py
+# Spoken Jarvis tasks: recording ends by itself when the user stops talking.
+# Starting values, not tuned with users (slow or soft speakers may need longer/lower).
+VOICE_SILENCE_S = 1.2         # quiet this long after speaking = finished
+VOICE_NO_SPEECH_S = 6.0       # nothing said within this time = give up
+VOICE_MAX_S = 15.0            # longest spoken task
+VOICE_NOISE_FACTOR = 3.0      # speech = this many times louder than the room noise...
+VOICE_MIN_RMS = 0.01          # ...and at least this loud (0..1 full scale)

@@ -103,6 +103,8 @@ def beep():
 class HandsFreeApp:
     def __init__(self, ui, probe, screen_w, screen_h, dictation=None, jarvis=None):
         self.ui, self.probe, self.dictation, self.jarvis = ui, probe, dictation, jarvis
+        self.dictation_purpose = "type"   # "type" = dictation; "jarvis" = a spoken task
+        self.pending_task = None          # (task text, expires at): waits for nod/shake
         self.jarvis_status = ""
         self.marker_hide_at = None
         self._dictation_shown = None
@@ -226,6 +228,8 @@ class HandsFreeApp:
             self.marker_hide_at = None
 
     def toggle_dictation(self, now):
+        if self.dictation_purpose == "jarvis":
+            return   # the microphone is busy with a spoken Jarvis task
         state = self.dictation_state()
         if state == "recording":
             self.dictation.stop()
@@ -237,10 +241,76 @@ class HandsFreeApp:
             print(f"Dictation not available right now ({state}).")
         self.refresh_toolbar()
 
+    # ----- spoken Jarvis tasks -----
+    def ask_jarvis_task(self, now):
+        """Jarvis button: listen for a spoken task (or use the demo task)."""
+        if self.jarvis is None or self.jarvis.running:
+            return
+        if self.pending_task is not None:
+            self.cancel_task("pressed again")
+            return
+        if not config.JARVIS_VOICE_TASK:
+            self.start_jarvis(config.JARVIS_DEMO_TASK, now)
+            return
+        if self.dictation_state() != "ready":
+            print(f"Jarvis: voice not available ({self.dictation_state()}); "
+                  "using the demo task.")
+            self.start_jarvis(config.JARVIS_DEMO_TASK, now)
+            return
+        self.dictation.start(now, auto_stop=True)
+        self.dictation_purpose = "jarvis"
+        centre = (self.screen[0] // 2, self.screen[1] // 2)
+        self.ui.marker.show(*centre, "Jarvis is listening...\nSay the task, then pause",
+                            colour="#00c8ff")
+        self.marker_hide_at = None
+        print("Jarvis: listening for the task (stops when you pause)")
+        beep()
+        self.refresh_toolbar()
+
+    def on_task_heard(self, text, now):
+        """Whisper finished: show the task and wait for a nod (start) or shake (cancel)."""
+        task = text.strip()
+        centre = (self.screen[0] // 2, self.screen[1] // 2)
+        if not task:
+            print("Jarvis: no task heard.")
+            self.ui.marker.show(*centre, "Jarvis: I didn't catch that", colour="#ff8c00")
+            self.marker_hide_at = now + 3.0
+            return
+        self.pending_task = (task, now + config.JARVIS_TASK_CONFIRM_S)
+        self.nod.reset()
+        self.shake.reset()
+        print(f"Jarvis heard: {task!r} - double nod to start, shake to cancel")
+        self.ui.marker.show(*centre, f"Jarvis task: \"{task[:80]}\"\n"
+                            "NOD TWICE = start  |  SHAKE = cancel", colour="#ffc800")
+        self.marker_hide_at = None
+        beep()
+
+    def cancel_task(self, reason):
+        print(f"Jarvis task cancelled ({reason}).")
+        self.pending_task = None
+        self.ui.marker.hide()
+        self.marker_hide_at = None
+
+    def confirm_task(self, yaw, pitch, now):
+        """While a spoken task waits: double nod = start Jarvis, shake = cancel.
+        Replaces the usual shake (pause) and nod (head scroll) meanings meanwhile."""
+        task, expires = self.pending_task
+        if config.SHAKE_ENABLED and self.shake.update(yaw, now):
+            self.cancel_task("head shake")
+        elif self.nod.update(pitch, now):
+            self.pending_task = None
+            self.start_jarvis(task, now)
+        elif now > expires:
+            self.cancel_task("no answer")
+
     def step_dictation(self, now):
         if self.dictation is None:
             return
         text = self.dictation.poll(now)
+        if text is not None and self.dictation_purpose == "jarvis":
+            self.dictation_purpose = "type"
+            self.on_task_heard(text, now)
+            text = None
         if text:
             self.ignore_preview_keys_until = now + 1.0
             pyautogui.write(text)
@@ -366,7 +436,7 @@ class HandsFreeApp:
             elif hit.button == "dictate":
                 self.toggle_dictation(now)
             elif hit.button == "jarvis":
-                self.start_jarvis(config.JARVIS_DEMO_TASK, now)
+                self.ask_jarvis_task(now)
         elif hit.panel == "scroll":
             self.scroll_used_at = now
             if hit.button == "stop":
@@ -534,9 +604,13 @@ class HandsFreeApp:
                         self.watch_jarvis(yaw, pitch, now)
                     else:
                         try:
-                            if config.SHAKE_ENABLED and self.shake.update(yaw, now):
+                            if self.pending_task is not None:
+                                self.confirm_task(yaw, pitch, now)
+                            elif config.SHAKE_ENABLED and self.shake.update(yaw, now):
                                 self.on_shake()
-                            if (config.NOD_SCROLL_ENABLED and self.nod.update(pitch, now)
+                            if (self.pending_task is None and self.jarvis_state() != "running"
+                                    and config.NOD_SCROLL_ENABLED
+                                    and self.nod.update(pitch, now)
                                     and self.mouse.enabled):
                                 if self.head_scroll.active:
                                     self.stop_head_scroll("double nod")
