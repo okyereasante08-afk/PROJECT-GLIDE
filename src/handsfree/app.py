@@ -8,8 +8,9 @@ Toolbar "Dictate": speak, dwell on it again, and the words are typed (offline Wh
 Double nod (two quick nods) toggles head-scroll mode: the cursor freezes and tilting the
 head up/down scrolls; double nod again to leave.
 Head shake (quick left-right-left) pauses / resumes head control, like F9.
-Toolbar "Jarvis": AI autonomous mode (jarvis/). While it runs, head control is suspended;
-a head shake, looking away, losing the face, F9 or the physical mouse stops it.
+Toolbar "Jarvis": AI autonomous mode (jarvis/). Speak the task, double nod to start.
+Saying "hey Jarvis" does the same as dwelling on the button (wakeword.py).
+While it runs, head control is suspended; a head shake, F9 or the physical mouse stops it.
 
 Run:  python -m handsfree.app
 
@@ -101,8 +102,10 @@ def beep():
 
 
 class HandsFreeApp:
-    def __init__(self, ui, probe, screen_w, screen_h, dictation=None, jarvis=None):
+    def __init__(self, ui, probe, screen_w, screen_h, dictation=None, jarvis=None, wake=None):
         self.ui, self.probe, self.dictation, self.jarvis = ui, probe, dictation, jarvis
+        self.wake = wake                  # "hey Jarvis" listener (or None)
+        self._wake_on = None              # last listen/pause decision
         self.dictation_purpose = "type"   # "type" = dictation; "jarvis" = a spoken task
         self.pending_task = None          # (task text, expires at): waits for nod/shake
         self.jarvis_status = ""
@@ -317,6 +320,26 @@ class HandsFreeApp:
             print(f"Dictation typed: {text!r}")
         if self.calibrator.done and self.dictation.state != self._dictation_shown:
             self.refresh_toolbar()
+
+    def wake_should_listen(self):
+        """Listen for "hey Jarvis" only when it could start something: calibrated, the
+        microphone free and Whisper ready (else the button falls back to the demo task,
+        which nobody asked for), Jarvis idle and no spoken task waiting."""
+        return (self.calibrator.done
+                and self.dictation_state() == "ready"
+                and self.pending_task is None
+                and self.jarvis is not None and not self.jarvis.running)
+
+    def step_wake(self, now):
+        if self.wake is None:
+            return
+        want = self.wake_should_listen()
+        if want != self._wake_on:
+            self._wake_on = want
+            (self.wake.resume if want else self.wake.pause)()
+        if want and self.wake.poll():
+            print("Wake word heard: \"hey Jarvis\"")
+            self.ask_jarvis_task(now)
 
     def stop_head_scroll(self, reason):
         if self.head_scroll.active:
@@ -647,6 +670,7 @@ class HandsFreeApp:
 
                 self.step_dictation(now)
                 self.step_jarvis(now)
+                self.step_wake(now)
 
                 # --- feedback ---
                 if progress > 0:
@@ -719,12 +743,18 @@ def run():
     probe = TargetProbe()
     dictation = Dictation()  # loads the speech model in the background
     jarvis = make_jarvis(ui, screen_w, screen_h)
+    wake = None
+    if jarvis is not None and config.JARVIS_VOICE_TASK and config.WAKE_ENABLED:
+        from .wakeword import WakeWord
+        wake = WakeWord()   # loads in the background; listens once calibrated
     try:
-        HandsFreeApp(ui, probe, screen_w, screen_h, dictation, jarvis).run()
+        HandsFreeApp(ui, probe, screen_w, screen_h, dictation, jarvis, wake).run()
     finally:
         if jarvis is not None:
             jarvis.request_stop("app closing")
             jarvis.join(2)
+        if wake is not None:
+            wake.close()
         dictation.close()
         probe.close()
         ui.close()

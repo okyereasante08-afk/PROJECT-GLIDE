@@ -167,3 +167,10 @@ VOICE_NOISE_FACTOR = 3.0      # speech = this many times louder than the room no
 VOICE_MIN_RMS = 0.005         # ...and at least this loud (0..1 full scale). Was 0.01:
                               # developer's speech peaked at only ~0.025, room ~0.000
                               # (mic_check, 2026-12-30)
+# Wake word (openWakeWord, pretrained "hey_jarvis"): say it to start a spoken Jarvis task.
+# Starting values, not tuned with users; check with experiments/wake_check.py.
+WAKE_ENABLED = True
+WAKE_MODEL = "hey_jarvis"
+WAKE_THRESHOLD = 0.5          # score 0..1 (openWakeWord's suggested default)
+WAKE_FRAMES = 1               # frames in a row at/above the threshold (80 ms each)
+WAKE_COOLDOWN_S = 3.0         # ignore further detections for this long
