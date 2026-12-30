@@ -31,6 +31,10 @@ RULES = """Rules:
 - {done} when the task is complete, or impossible, or you are stuck.
 - Before typing, make sure the right field is focused (click it first).
 - Prefer keyboard shortcuts when reliable (e.g. ctrl+l for a browser address bar).
+- The task is often SPOKEN and written down by speech recognition, which can mis-hear
+  words, especially names (e.g. "mood spot" or "nude pad" = Notepad, "Google Room" =
+  Google Chrome). If a name in the task matches nothing, use the app or word it most
+  likely sounds like. If you cannot tell what was meant, {done} and say what you heard.
 """
 
 SYSTEM_PROMPT = f"""You operate a Windows 11 computer for a person with limited hand movement.

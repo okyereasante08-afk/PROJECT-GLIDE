@@ -91,6 +91,12 @@ SHAKE_MAX_DURATION_S = 0.6    # ...and come back within this time
 SHAKE_COUNT = 3               # alternating swings needed (left-right-left or right-left-right)
 SHAKE_WINDOW_S = 1.5          # ...all within this time
 SHAKE_BASELINE_TAU_S = 1.0
+# Axis check: a gesture only counts if its own axis moved at least this many times as much
+# as the other (pitch vs yaw) while it was made. A strong nod also wobbles the measured yaw,
+# which was taken for a shake (developer, 2026-12-30), so the shake rule is strict; the nod
+# rule only asks for more up-down than side-to-side. Starting values, not tuned with users.
+SHAKE_AXIS_DOMINANCE = 1.5
+NOD_AXIS_DOMINANCE = 1.0
 
 # --- Jarvis safety ---
 JARVIS_ENABLED = True         # show the Jarvis toolbar button
@@ -98,6 +104,12 @@ JARVIS_BACKEND = "claude"     # "fake" (scripted, no model) | "gemini" | "ollama
 JARVIS_MAX_STEPS = 15         # Jarvis stops after this many model calls
 JARVIS_VOICE_TASK = True      # Jarvis button: speak the task (False: use the demo task)
 JARVIS_DEMO_TASK = "open Chrome and search for KNUST"   # used when voice is off/unavailable
+# Spoken tasks: example sentence given to Whisper (initial_prompt) so app names in it are
+# recognised more readily. "Notepad" was heard as "mood spot"/"nude pad" (2026-12-30).
+# Add the apps you use. Only for Jarvis tasks, not for normal dictation.
+JARVIS_VOICE_PROMPT = ("Open Notepad. Open Google Chrome and search YouTube for Ghana "
+                       "music. Open File Explorer, Settings, Microsoft Word, Excel, "
+                       "PowerPoint, WhatsApp, Spotify, Calculator, Paint, Outlook, Gmail.")
 JARVIS_TASK_CONFIRM_S = 20.0  # spoken task shown this long for a nod (start) or shake (cancel)
 JARVIS_SETTLE_S = 1.0         # pause after each action so the screen can react
 JARVIS_MODEL_TIMEOUT_S = 30   # per model: then try the next fallback model
@@ -165,7 +177,8 @@ DICTATION_MAX_S = 30.0        # recording stops by itself after this long
 MIC_DEVICE = "Microsoft Sound Mapper - Input"
 # Spoken Jarvis tasks: recording ends by itself when the user stops talking.
 # Starting values, not tuned with users (slow or soft speakers may need longer/lower).
-VOICE_SILENCE_S = 1.2         # quiet this long after speaking = finished
+VOICE_SILENCE_S = 1.8         # quiet this long after speaking = finished. Was 1.2: cut
+                              # the developer off mid-sentence (2026-12-30)
 VOICE_NO_SPEECH_S = 6.0       # nothing said within this time = give up
 VOICE_MAX_S = 15.0            # longest spoken task
 VOICE_NOISE_FACTOR = 3.0      # speech = this many times louder than the room noise...

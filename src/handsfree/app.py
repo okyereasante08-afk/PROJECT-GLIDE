@@ -184,12 +184,12 @@ class HandsFreeApp:
 
     def watch_jarvis(self, yaw, pitch, now):
         """While Jarvis runs: head shake = stop; double nod = confirm the shown action."""
-        if config.SHAKE_ENABLED and self.shake.update(yaw, now):
+        if config.SHAKE_ENABLED and self.shake.update(yaw, now, pitch):
             self.jarvis.request_stop("head shake")
             return
         # Track nods all the time (baseline), but only a nod made while an action is
         # waiting counts as a confirmation.
-        if self.nod.update(pitch, now) and self.jarvis.confirm():
+        if self.nod.update(pitch, now, yaw) and self.jarvis.confirm():
             print("Jarvis: confirmed (double nod)")
             beep()
 
@@ -267,7 +267,7 @@ class HandsFreeApp:
                   "using the demo task.")
             self.start_jarvis(config.JARVIS_DEMO_TASK, now)
             return
-        self.dictation.start(now, auto_stop=True)
+        self.dictation.start(now, auto_stop=True, prompt=config.JARVIS_VOICE_PROMPT)
         self.dictation_purpose = "jarvis"
         self.ui.marker.say("Jarvis is listening...\nSay the task, then pause",
                            colour="#00c8ff")
@@ -303,9 +303,9 @@ class HandsFreeApp:
         """While a spoken task waits: double nod = start Jarvis, shake = cancel.
         Replaces the usual shake (pause) and nod (head scroll) meanings meanwhile."""
         task, expires = self.pending_task
-        if config.SHAKE_ENABLED and self.shake.update(yaw, now):
+        if config.SHAKE_ENABLED and self.shake.update(yaw, now, pitch):
             self.cancel_task("head shake")
-        elif self.nod.update(pitch, now):
+        elif self.nod.update(pitch, now, yaw):
             self.pending_task = None
             self.start_jarvis(task, now)
         elif now > expires:
@@ -634,11 +634,11 @@ class HandsFreeApp:
                         try:
                             if self.pending_task is not None:
                                 self.confirm_task(yaw, pitch, now)
-                            elif config.SHAKE_ENABLED and self.shake.update(yaw, now):
+                            elif config.SHAKE_ENABLED and self.shake.update(yaw, now, pitch):
                                 self.on_shake()
                             if (self.pending_task is None and self.jarvis_state() != "running"
                                     and config.NOD_SCROLL_ENABLED
-                                    and self.nod.update(pitch, now)
+                                    and self.nod.update(pitch, now, yaw)
                                     and self.mouse.enabled):
                                 if self.head_scroll.active:
                                     self.stop_head_scroll("double nod")

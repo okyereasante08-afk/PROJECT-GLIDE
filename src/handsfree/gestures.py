@@ -15,6 +15,10 @@ Both are built on the same idea (_Swings):
     overshoots (down, then briefly up past neutral) gives one down and one up swing,
     so it does not trigger by itself.
   - Shake = `count` swings in ALTERNATING directions within `window` s.
+  - Axis check: head-pose angles are not perfectly separate (a strong nod also makes the
+    measured yaw wobble), so a gesture only counts if its own axis moved at least
+    `dominance` times as much as the other axis while it was made (shake: 1.5x, strict;
+    nod: 1.0x). Only applied when the other angle is passed in.
 """
 import math
 from collections import deque
@@ -26,20 +30,28 @@ class _Swings:
     """Tracks quick swings of one head angle away from its slow baseline."""
     RETURN_FRACTION = 0.4  # swing ends when the angle is back within 40 % of the amplitude
 
-    def __init__(self, amplitude, max_duration, window, baseline_tau, count):
+    def __init__(self, amplitude, max_duration, window, baseline_tau, count, dominance):
         self.amplitude, self.max_duration = amplitude, max_duration
         self.window, self.baseline_tau, self.count = window, baseline_tau, count
+        self.dominance = dominance
         self.gesture_start = None  # start time of the last detected gesture
+        self.rejected = 0          # gestures refused by the axis check (for tuning)
         self.reset()
 
     def reset(self):
         self.baseline = None
         self.excursion = None   # (sign, start time) while the head is away from baseline
         self.swings = deque()   # (start time, end time, sign) of completed swings
+        self.samples = deque()  # (time, own angle, other angle) for the axis check
         self._last_t = None
+        self._rejected_start = None
 
-    def _track(self, angle, t):
+    def _track(self, angle, t, other=None):
         """Update the baseline and the list of completed swings."""
+        if other is not None:
+            self.samples.append((t, angle, other))
+            while self.samples and t - self.samples[0][0] > self.window + self.max_duration:
+                self.samples.popleft()
         if self.baseline is None:
             self.baseline, self._last_t = angle, t
             return
@@ -66,8 +78,25 @@ class _Swings:
         while self.swings and t - self.swings[0][0] > self.window:
             self.swings.popleft()
 
+    def axis_ratio(self, since):
+        """How much this axis moved compared with the other one since `since`
+        (range / range). None if the other angle was not supplied."""
+        span = [(a, o) for t, a, o in self.samples if t >= since - 0.1]
+        if len(span) < 2:
+            return None
+        own = max(a for a, _ in span) - min(a for a, _ in span)
+        other = max(o for _, o in span) - min(o for _, o in span)
+        return own / max(other, 1e-6)
+
     def _fire(self, swings):
-        self.gesture_start = min(s[0] for s in swings)
+        start = min(s[0] for s in swings)
+        ratio = self.axis_ratio(start)
+        if ratio is not None and ratio < self.dominance:
+            if self._rejected_start != start:      # count each refused gesture once
+                self._rejected_start = start
+                self.rejected += 1
+            return False
+        self.gesture_start = start
         self.swings.clear()
         return True
 
@@ -75,12 +104,14 @@ class _Swings:
 class NodDetector(_Swings):
     def __init__(self, amplitude=config.NOD_AMPLITUDE_DEG,
                  max_duration=config.NOD_MAX_DURATION_S, window=config.NOD_WINDOW_S,
-                 baseline_tau=config.NOD_BASELINE_TAU_S, count=2):
-        super().__init__(amplitude, max_duration, window, baseline_tau, count)
+                 baseline_tau=config.NOD_BASELINE_TAU_S, count=2,
+                 dominance=config.NOD_AXIS_DOMINANCE):
+        super().__init__(amplitude, max_duration, window, baseline_tau, count, dominance)
 
-    def update(self, pitch, t):
-        """Feed one pitch sample (degrees) at time t (s). Returns True on a double nod."""
-        self._track(pitch, t)
+    def update(self, pitch, t, yaw=None):
+        """Feed one pitch sample (degrees) at time t (s); pass yaw too for the axis check.
+        Returns True on a double nod."""
+        self._track(pitch, t, yaw)
         for sign in (1, -1):
             if sum(1 for s in self.swings if s[2] == sign) >= self.count:
                 return self._fire(self.swings)
@@ -90,12 +121,14 @@ class NodDetector(_Swings):
 class HeadShakeDetector(_Swings):
     def __init__(self, amplitude=config.SHAKE_AMPLITUDE_DEG,
                  max_duration=config.SHAKE_MAX_DURATION_S, window=config.SHAKE_WINDOW_S,
-                 baseline_tau=config.SHAKE_BASELINE_TAU_S, count=config.SHAKE_COUNT):
-        super().__init__(amplitude, max_duration, window, baseline_tau, count)
+                 baseline_tau=config.SHAKE_BASELINE_TAU_S, count=config.SHAKE_COUNT,
+                 dominance=config.SHAKE_AXIS_DOMINANCE):
+        super().__init__(amplitude, max_duration, window, baseline_tau, count, dominance)
 
-    def update(self, yaw, t):
-        """Feed one yaw sample (degrees) at time t (s). Returns True on a head shake."""
-        self._track(yaw, t)
+    def update(self, yaw, t, pitch=None):
+        """Feed one yaw sample (degrees) at time t (s); pass pitch too for the axis check.
+        Returns True on a head shake."""
+        self._track(yaw, t, pitch)
         last = list(self.swings)[-self.count:]
         if len(last) == self.count and all(a[2] != b[2] for a, b in zip(last, last[1:])):
             return self._fire(last)

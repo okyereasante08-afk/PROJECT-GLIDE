@@ -91,6 +91,7 @@ class Dictation:
 
     def __init__(self, model_name=config.WHISPER_MODEL, max_s=config.DICTATION_MAX_S):
         self.model_name, self.max_s = model_name, max_s
+        self._prompt = None   # optional vocabulary hint for the current recording
         self.state, self.error = "loading", None
         self._model = None
         self._chunks, self._stream, self._rate = [], None, None
@@ -111,17 +112,22 @@ class Dictation:
             self.state, self.error = "error", exc
             print(f"Dictation unavailable: {exc}")
 
-    def transcribe(self, audio16k):
-        """Transcribe 16 kHz float32 audio. Returns text (may be empty)."""
+    def transcribe(self, audio16k, prompt=None):
+        """Transcribe 16 kHz float32 audio. Returns text (may be empty).
+        prompt: example text in the expected style/vocabulary (Whisper's initial_prompt);
+        it makes words in it more likely when the audio is unclear."""
         segments, _ = self._model.transcribe(audio16k, language="en", beam_size=1,
-                                             vad_filter=True)  # skip silent parts
+                                             vad_filter=True,  # skip silent parts
+                                             initial_prompt=prompt)
         return clean_text(s.text for s in segments)
 
     # --- recording ---
-    def start(self, now, auto_stop=False):
-        """auto_stop: end the recording when the user stops talking (EndOfSpeech)."""
+    def start(self, now, auto_stop=False, prompt=None):
+        """auto_stop: end the recording when the user stops talking (EndOfSpeech).
+        prompt: vocabulary hint for this recording (see transcribe)."""
         if self.state != "ready":
             return False
+        self._prompt = prompt
         import sounddevice as sd
         self._chunks = []
         self._ender = EndOfSpeech() if auto_stop else None
@@ -149,12 +155,12 @@ class Dictation:
         self._stream = None
         audio = np.concatenate(self._chunks) if self._chunks else np.zeros(0, np.float32)
         self.state = "transcribing"
-        threading.Thread(target=self._transcribe_bg, args=(audio, self._rate),
+        threading.Thread(target=self._transcribe_bg, args=(audio, self._rate, self._prompt),
                          daemon=True).start()
 
-    def _transcribe_bg(self, audio, rate):
+    def _transcribe_bg(self, audio, rate, prompt=None):
         try:
-            text = self.transcribe(resample(audio, rate)) if audio.size else ""
+            text = self.transcribe(resample(audio, rate), prompt) if audio.size else ""
         except Exception as exc:
             print(f"Transcription failed: {exc}")
             text = ""
