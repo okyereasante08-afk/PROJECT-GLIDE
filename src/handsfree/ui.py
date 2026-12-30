@@ -154,39 +154,79 @@ class DwellRing:
             self._drawn = False
 
 
-class TargetMarker:
-    """Click-through crosshair with a caption: where Jarvis is about to act (or, in
-    dry-run mode, where it WOULD have acted)."""
-    W, H, R = 260, 110, 22   # window size; circle radius; circle centre at (W/2, R+8)
+class CaptionBanner:
+    """Jarvis's messages, in large text at the top of the screen (ui_layout.banner_position).
+    The window grows to fit the text, up to half the screen wide."""
 
-    def __init__(self, root):
-        self.win = _toplevel(root, self.W, self.H, KEY_COLOUR)
+    def __init__(self, root, screen):
+        self.screen = screen
+        self.max_w = max(400, min(config.JARVIS_BANNER_MAX_W, screen[0] // 2 - 40))
+        self.win = _toplevel(root, 10, 10, "#000000")
+        self.label = tk.Label(self.win, bg="#000000", fg=TEXT, justify="left", anchor="w",
+                              font=("Segoe UI", config.JARVIS_BANNER_FONT, "bold"),
+                              wraplength=self.max_w - 32, padx=14, pady=10,
+                              highlightthickness=4)
+        self.label.pack(fill="both", expand=True)
+        self.hwnd = make_passive(self.win)
+
+    def show(self, caption, colour="#00c8ff", avoid=None):
+        self.label.configure(text=caption[:config.JARVIS_BANNER_MAX_CHARS],
+                             highlightbackground=colour, highlightcolor=colour)
+        self.win.update_idletasks()
+        w, h = self.label.winfo_reqwidth(), self.label.winfo_reqheight()
+        x, y = ui_layout.banner_position((w, h), self.screen, avoid)
+        self.win.geometry(f"{w}x{h}+{x}+{y}")
+        self.win.update_idletasks()  # apply now: Tk can drop a move made while one is pending
+        self.win.lift()
+
+    def hide(self):
+        self.win.geometry(f"+{OFFSCREEN}+{OFFSCREEN}")
+        self.win.update_idletasks()
+
+
+class TargetMarker:
+    """Where Jarvis is about to act (or, in dry-run mode, where it WOULD have acted):
+    a click-through crosshair on the spot, and the caption in a CaptionBanner at the top
+    of the screen, so long text is never cut off by the screen edge or the taskbar."""
+    R = 22                   # circle radius
+    S = 2 * R + 24           # crosshair window size
+
+    def __init__(self, root, screen=None):
+        screen = screen or (root.winfo_screenwidth(), root.winfo_screenheight())
+        self.win = _toplevel(root, self.S, self.S, KEY_COLOUR)
         self.win.attributes("-transparentcolor", KEY_COLOUR)
-        self.canvas = tk.Canvas(self.win, width=self.W, height=self.H, bg=KEY_COLOUR,
+        self.canvas = tk.Canvas(self.win, width=self.S, height=self.S, bg=KEY_COLOUR,
                                 highlightthickness=0)
         self.canvas.pack()
         self.hwnd = make_passive(self.win, opaque=False)
+        self.banner = CaptionBanner(root, screen)
 
     def show(self, x, y, caption, colour="#00c8ff"):
-        cx, cy, r = self.W // 2, self.R + 8, self.R
-        self.win.geometry(f"+{int(x) - cx}+{int(y) - cy}")
-        self.win.update_idletasks()  # apply now: Tk can drop a move made while one is pending
+        """Crosshair at (x, y) plus the caption banner."""
+        c, r = self.S // 2, self.R
+        self.win.geometry(f"+{int(x) - c}+{int(y) - c}")
+        self.win.update_idletasks()
         self.win.lift()
-        c = self.canvas
-        c.delete("all")
-        c.create_oval(cx - r, cy - r, cx + r, cy + r, outline=colour, width=4)
-        c.create_line(cx - r - 8, cy, cx + r + 8, cy, fill=colour, width=2)
-        c.create_line(cx, cy - r - 8, cx, cy + r + 8, fill=colour, width=2)
-        text = c.create_text(cx, cy + r + 24, text=caption, fill=TEXT, width=self.W - 14,
-                             font=("Segoe UI", 11, "bold"))
-        x0, y0, x1, y1 = c.bbox(text)
-        c.create_rectangle(x0 - 5, y0 - 2, x1 + 5, y1 + 2, fill="#000000", outline="")
-        c.tag_raise(text)   # caption above its dark background (readable on any page)
+        cv = self.canvas
+        cv.delete("all")
+        cv.create_oval(c - r, c - r, c + r, c + r, outline=colour, width=4)
+        cv.create_line(c - r - 8, c, c + r + 8, c, fill=colour, width=2)
+        cv.create_line(c, c - r - 8, c, c + r + 8, fill=colour, width=2)
+        self.banner.show(caption, colour, avoid=(x, y))
 
-    def hide(self):
+    def say(self, caption, colour="#00c8ff"):
+        """A message with no target (listening, task heard, finished): banner only."""
+        self._hide_crosshair()
+        self.banner.show(caption, colour)
+
+    def _hide_crosshair(self):
         self.canvas.delete("all")
         self.win.geometry(f"+{OFFSCREEN}+{OFFSCREEN}")
         self.win.update_idletasks()
+
+    def hide(self):
+        self._hide_crosshair()
+        self.banner.hide()
 
 
 class UiManager:
@@ -198,7 +238,7 @@ class UiManager:
         self.scroll = Panel(self.root, "scroll", font_size=16)
         self.keyboard = Panel(self.root, "keyboard", font_size=18)
         self.ring = DwellRing(self.root)  # created after the panels so it sits above them
-        self.marker = TargetMarker(self.root)  # Jarvis: where it is about to act
+        self.marker = TargetMarker(self.root, self.screen)  # Jarvis: where it acts
         self.panels = [self.keyboard, self.scroll, self.toolbar]
         self.keyboard_at_top = False
         kb_w = min(config.KEYBOARD_MAX_W_PX, screen_w - 40)
@@ -257,7 +297,7 @@ class UiManager:
 
     def overlay_hwnds(self):
         """Window handles of all VisioGlide overlays (kept out of Jarvis screenshots)."""
-        return [w.hwnd for w in (*self.panels, self.ring, self.marker)]
+        return [w.hwnd for w in (*self.panels, self.ring, self.marker, self.marker.banner)]
 
     def update(self):
         self.root.update()

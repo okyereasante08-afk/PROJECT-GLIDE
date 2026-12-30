@@ -193,12 +193,18 @@ class HandsFreeApp:
             print("Jarvis: confirmed (double nod)")
             beep()
 
+    def show_marker(self, point, caption, colour="#00c8ff"):
+        """Crosshair on the spot Jarvis acts on (if any) and the caption banner."""
+        if point is None:            # type / key / scroll-in-place: no spot to mark
+            self.ui.marker.say(caption, colour)
+        else:
+            self.ui.marker.show(*point, caption, colour)
+
     def step_jarvis(self, now):
         """Main thread: show what the Jarvis thread reported."""
         if self.jarvis is None:
             return
         dry = self.jarvis.executor.dry_run
-        centre = (self.screen[0] // 2, self.screen[1] // 2)
         for kind, data in self.jarvis.poll():
             if kind == "status":
                 self.jarvis_status = data
@@ -208,12 +214,12 @@ class HandsFreeApp:
                 caption = ("DRY RUN: " if dry else "") + action.describe()
                 if action.reason:
                     caption += "\n" + action.reason
-                self.ui.marker.show(*(point or centre), caption)
+                self.show_marker(point, caption)
                 self.marker_hide_at = None
             elif kind == "confirm":
                 action, point = data
                 caption = f"{action.describe()}\n{action.reason}\nNOD TWICE = do it  |  SHAKE = stop"
-                self.ui.marker.show(*(point or centre), caption, colour="#ffc800")
+                self.show_marker(point, caption, colour="#ffc800")
                 self.marker_hide_at = None
                 self.jarvis_status = f"Jarvis: nod to confirm {action.describe()}"
                 print(f"Jarvis waits: {action.describe()} ({action.reason}) - double nod to do it")
@@ -221,8 +227,9 @@ class HandsFreeApp:
                 print(f"Jarvis finished: {data}")
                 print("Head control is PAUSED: shake head or F9 to resume.")
                 self.jarvis_status = ""
-                self.ui.marker.show(*centre, f"Jarvis {data}"[:120], colour="#ff8c00")
-                self.marker_hide_at = now + 3.0
+                self.ui.marker.say(f"Jarvis {data}", colour="#ff8c00")
+                hold = 8.0 if data.startswith("error") else 3.0
+                self.marker_hide_at = now + hold
                 self.shake.reset()   # the shake that stopped Jarvis must not also resume
                 beep()
                 self.refresh_toolbar()
@@ -262,9 +269,8 @@ class HandsFreeApp:
             return
         self.dictation.start(now, auto_stop=True)
         self.dictation_purpose = "jarvis"
-        centre = (self.screen[0] // 2, self.screen[1] // 2)
-        self.ui.marker.show(*centre, "Jarvis is listening...\nSay the task, then pause",
-                            colour="#00c8ff")
+        self.ui.marker.say("Jarvis is listening...\nSay the task, then pause",
+                           colour="#00c8ff")
         self.marker_hide_at = None
         print("Jarvis: listening for the task (stops when you pause)")
         beep()
@@ -273,18 +279,17 @@ class HandsFreeApp:
     def on_task_heard(self, text, now):
         """Whisper finished: show the task and wait for a nod (start) or shake (cancel)."""
         task = text.strip()
-        centre = (self.screen[0] // 2, self.screen[1] // 2)
         if not task:
             print("Jarvis: no task heard.")
-            self.ui.marker.show(*centre, "Jarvis: I didn't catch that", colour="#ff8c00")
+            self.ui.marker.say("Jarvis: I didn't catch that", colour="#ff8c00")
             self.marker_hide_at = now + 3.0
             return
         self.pending_task = (task, now + config.JARVIS_TASK_CONFIRM_S)
         self.nod.reset()
         self.shake.reset()
         print(f"Jarvis heard: {task!r} - double nod to start, shake to cancel")
-        self.ui.marker.show(*centre, f"Jarvis task: \"{task[:80]}\"\n"
-                            "NOD TWICE = start  |  SHAKE = cancel", colour="#ffc800")
+        self.ui.marker.say(f"Jarvis task: \"{task}\"\n"
+                           "NOD TWICE = start  |  SHAKE = cancel", colour="#ffc800")
         self.marker_hide_at = None
         beep()
 

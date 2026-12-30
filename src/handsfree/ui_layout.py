@@ -102,3 +102,22 @@ def place_centred(anchor, size, screen, margin=10):
     x = min(max(int(ax - w / 2), margin), sw - w - margin)
     y = min(max(int(ay - h / 2), margin), sh - h - margin)
     return x, y
+
+
+def banner_position(size, screen, avoid=None, margin=20, clearance=60):
+    """Top-left corner for Jarvis's caption banner.
+
+    Top of the screen: the Windows 11 Start menu and search open bottom-centre in a layer
+    above every "always on top" window, and the taskbar is at the bottom, so captions
+    placed there were hidden or cut off. Top-left first, top-right if the point Jarvis is
+    about to act on (`avoid`) would be under the banner, then middle-left."""
+    (w, h), (sw, sh) = size, screen
+    spots = [(margin, margin), (sw - w - margin, margin), (margin, (sh - h) // 2)]
+    if avoid is None:
+        return spots[0]
+    ax, ay = avoid
+    for x, y in spots:
+        if not (x - clearance <= ax <= x + w + clearance
+                and y - clearance <= ay <= y + h + clearance):
+            return x, y
+    return spots[0]

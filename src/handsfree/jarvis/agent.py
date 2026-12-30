@@ -26,6 +26,29 @@ from .safety import StopSignal
 from .usage_log import UsageLog
 
 MAX_INVALID_IN_A_ROW = 3
+NO_INTERNET = "No internet \u2014 check Wi-Fi"
+SLOW_INTERNET = "The model took too long to answer (slow internet?)"
+# Connection-failure exception names across the SDKs we use (anthropic, google-genai via
+# httpx, requests). Matched by name so this module needs none of those packages.
+_TIMEOUT_NAMES = {"APITimeoutError", "ReadTimeout", "ConnectTimeout", "TimeoutException",
+                  "Timeout", "TimeoutError"}
+_CONNECTION_NAMES = {"APIConnectionError", "ConnectError", "ConnectionError", "gaierror",
+                     "NetworkError", "ConnectionResetError", "ConnectionRefusedError"}
+
+
+def describe_error(exc):
+    """Short, plain message for a failed model call. Network failures (the laptop is
+    offline, or DNS fails: "getaddrinfo failed") become NO_INTERNET; anything else keeps
+    its type and text so the developer can debug it. Looks through chained causes."""
+    seen, e = [], exc
+    while e is not None and len(seen) < 10:
+        seen.append(type(e).__name__)
+        e = e.__cause__ or e.__context__
+    if any(n in _TIMEOUT_NAMES for n in seen):
+        return SLOW_INTERNET
+    if any(n in _CONNECTION_NAMES for n in seen):
+        return NO_INTERNET
+    return f"{type(exc).__name__}: {exc}"
 
 
 class JarvisAgent:
@@ -180,7 +203,9 @@ class JarvisAgent:
         except pyautogui.FailSafeException:
             outcome = "stopped: mouse moved to a screen corner (failsafe)"
         except Exception as e:  # a backend/network error must not kill the app
-            outcome = f"error: {type(e).__name__}: {e}"
+            outcome = f"error: {describe_error(e)}"
+            if not outcome.endswith(f"{type(e).__name__}: {e}"):
+                print(f"  (details: {type(e).__name__}: {e})")
         finally:
             self.outcome = outcome
             self.log.end_run(outcome)

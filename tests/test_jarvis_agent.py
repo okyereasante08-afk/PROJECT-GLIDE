@@ -123,7 +123,7 @@ def test_backend_error_is_reported_not_raised(tmp_path):
 
     agent, _ = make(None, tmp_path, backend=Broken())
     finish(agent)
-    assert agent.outcome == "error: ConnectionError: no internet"
+    assert agent.outcome == "error: No internet \u2014 check Wi-Fi"   # plain message
     runs = list(csv.DictReader((tmp_path / "runs.csv").open(encoding="utf-8")))
     assert runs[0]["outcome"].startswith("error")
 
