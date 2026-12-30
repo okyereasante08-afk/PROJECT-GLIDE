@@ -154,12 +154,16 @@ KEYBOARD_MAX_W_PX = 1500
 # --- Dictation (speech to text, faster-whisper) ---
 WHISPER_MODEL = "base.en"     # English-only. "tiny.en" = faster/less accurate, "small.en" = slower/better
 DICTATION_MAX_S = 30.0        # recording stops by itself after this long
-MIC_DEVICE = None             # None = Windows default; or a device number/name from
-                              # experiments/mic_check.py
+# Microphone: None = PortAudio's default; or a device number/name from
+# experiments/mic_check.py. "Microsoft Sound Mapper" follows the mic chosen in Windows
+# sound settings; the default here (AMD mic array) recorded near-silence (2026-12-30).
+MIC_DEVICE = "Microsoft Sound Mapper - Input"
 # Spoken Jarvis tasks: recording ends by itself when the user stops talking.
 # Starting values, not tuned with users (slow or soft speakers may need longer/lower).
 VOICE_SILENCE_S = 1.2         # quiet this long after speaking = finished
 VOICE_NO_SPEECH_S = 6.0       # nothing said within this time = give up
 VOICE_MAX_S = 15.0            # longest spoken task
 VOICE_NOISE_FACTOR = 3.0      # speech = this many times louder than the room noise...
-VOICE_MIN_RMS = 0.01          # ...and at least this loud (0..1 full scale)
+VOICE_MIN_RMS = 0.005         # ...and at least this loud (0..1 full scale). Was 0.01:
+                              # developer's speech peaked at only ~0.025, room ~0.000
+                              # (mic_check, 2026-12-30)
