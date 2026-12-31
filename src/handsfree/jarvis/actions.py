@@ -181,15 +181,21 @@ class ActionExecutor:
 
     confirm: optional confirm(action, screen_point), called after the preview and before
     any real action (not in dry run). It blocks until the user confirms, or raises
-    Stopped."""
+    Stopped.
+
+    preview_s: without confirm, pointing actions wait this long after the preview (the
+    marker is on screen) before acting, so the user sees where Jarvis will act and can
+    stop it."""
 
     def __init__(self, screen_size, stop, dry_run=config.JARVIS_DRY_RUN, io=None,
-                 on_preview=None, takeover_px=config.TAKEOVER_PX, confirm=None):
+                 on_preview=None, takeover_px=config.TAKEOVER_PX, confirm=None,
+                 preview_s=0.0):
         self.screen_size, self.stop, self.dry_run = screen_size, stop, dry_run
         self.io = io or PyAutoGuiIO()
         self.on_preview = on_preview
         self.takeover_px = takeover_px
         self.confirm = confirm
+        self.preview_s = preview_s
         self.log = []   # (description, screen point or None, dry_run)
         self._expected = None   # where the cursor should be
 
@@ -228,6 +234,8 @@ class ActionExecutor:
         if self.confirm and action.kind != "wait":   # nothing to approve in a wait
             self.confirm(action, point)
             self._check_stop()
+        elif self.preview_s > 0 and point is not None:
+            self._wait(self.preview_s)
 
         k = action.kind
         if point is not None:

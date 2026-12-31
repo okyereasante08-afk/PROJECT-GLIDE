@@ -53,12 +53,13 @@ class FakeIO:
 
 
 def make(script, tmp_path, dry_run=False, max_steps=15, think_s=0.0, backend=None,
-         confirm=False, max_repeats=0, confirm_timeout_s=60.0):
+         confirm=False, max_repeats=0, confirm_timeout_s=60.0, preview_s=0.0):
     io = FakeIO()
     agent = JarvisAgent(backend or ScriptedBackend(script, think_s=think_s), FakeCapture(),
                         SCREEN, dry_run=dry_run, max_steps=max_steps, settle_s=0.0,
                         log=UsageLog(tmp_path), io=io, confirm=confirm,
-                        confirm_timeout_s=confirm_timeout_s, max_repeats=max_repeats)
+                        confirm_timeout_s=confirm_timeout_s, max_repeats=max_repeats,
+                        settle_long_s=0.0, preview_s=preview_s)
     return agent, io
 
 
@@ -205,6 +206,55 @@ def test_same_action_three_times_is_stuck(tmp_path):
     finish(agent)
     assert agent.outcome == "stuck: 'type 'KNUST'' 3 times in a row"
     assert io.calls == [("click", 960, 540), ("write", "KNUST"), ("write", "KNUST")]
+
+
+class HistoryBackend(ScriptedBackend):
+    """Scripted backend that keeps the history it was shown at each step."""
+    def __init__(self, script):
+        super().__init__(script, think_s=0.0)
+        self.seen = []
+
+    def next_action(self, task, shot, history):
+        self.seen.append(list(history))
+        return super().next_action(task, shot, history)
+
+
+def test_repeated_click_is_skipped_once_and_model_told(tmp_path):
+    # Live 2026-12-31: Claude clicked the focused Google search box again instead of typing.
+    typing = {"action": "type", "text": "Ghana"}
+    backend = HistoryBackend([CLICK, CLICK, typing, {"action": "done", "text": "ok"}])
+    agent, io = make([], tmp_path, backend=backend, max_repeats=3)
+    finish(agent)
+    assert agent.outcome == "done: ok"
+    assert io.calls == [("click", 960, 540), ("write", "Ghana")]   # one click only
+    assert "NOT done: same click" in backend.seen[2][-1]
+
+
+def test_click_insisted_on_three_times_is_stuck(tmp_path):
+    agent, io = make([CLICK, CLICK, CLICK, CLICK], tmp_path, max_repeats=3)
+    finish(agent)
+    assert agent.outcome.startswith("stuck:") and io.calls == [("click", 960, 540)]
+
+
+def test_autonomous_click_waits_with_marker_shown(tmp_path):
+    agent, io = make([CLICK, {"action": "key", "keys": "win"}, {"action": "done"}], tmp_path,
+                     preview_s=0.3)
+    t0 = time.monotonic()
+    finish(agent)
+    took = time.monotonic() - t0
+    assert 0.3 <= took < 1.5      # the click waited; the key press did not
+
+
+def test_settle_is_longer_after_clicks_and_enter(tmp_path):
+    from handsfree.jarvis.actions import parse_action
+    agent, _ = make([], tmp_path)
+    agent.settle_s, agent.settle_long_s = 0.0, 0.2
+    for act, slow in ((CLICK, True), ({"action": "key", "keys": "enter"}, True),
+                      ({"action": "key", "keys": "win"}, False),
+                      ({"action": "type", "text": "x"}, False)):
+        t0 = time.monotonic()
+        agent._settle(parse_action(act, (1280, 720)))
+        assert (time.monotonic() - t0 >= 0.2) == slow, act
 
 
 def test_repeats_must_be_in_a_row(tmp_path):

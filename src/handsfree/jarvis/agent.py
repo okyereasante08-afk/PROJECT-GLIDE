@@ -5,9 +5,11 @@
         stop?  -> ask the model for ONE next action          (slow: seconds)
         stop?  -> validate it (actions.parse_action)
                -> same action as the last (max_repeats - 1) steps? -> stop ("stuck")
+               -> the same click as the step before? -> skip it once and tell the model
+                  (a click with no visible effect has usually worked, e.g. focused a box)
                -> show the marker; in confirm mode wait for the user's OK (double nod);
                   then do it (or only show it, in dry run)
-               -> wait a moment for the screen to react
+               -> wait a moment for the screen to react (longer after clicks and Enter)
     until the model says "done", the user stops it, or the step limit is reached.
 
 Runs on a background thread so the camera loop (and with it the stop gestures) keeps
@@ -26,6 +28,10 @@ from .safety import StopSignal
 from .usage_log import UsageLog
 
 MAX_INVALID_IN_A_ROW = 3
+CLICK_KINDS = {"click", "double_click", "right_click"}
+SKIPPED_REPEAT = ("NOT done: same click as the step before. A click with no visible "
+                  "change has usually worked (e.g. the box is now focused): do the next "
+                  "step instead (e.g. type).")
 NO_INTERNET = "No internet \u2014 check Wi-Fi"
 SLOW_INTERNET = "The model took too long to answer (slow internet?)"
 # Connection-failure exception names across the SDKs we use (anthropic, google-genai via
@@ -56,9 +62,11 @@ class JarvisAgent:
                  max_steps=config.JARVIS_MAX_STEPS, settle_s=config.JARVIS_SETTLE_S,
                  log=None, io=None, confirm=config.JARVIS_CONFIRM_STEPS,
                  confirm_timeout_s=config.JARVIS_CONFIRM_TIMEOUT_S,
-                 max_repeats=config.JARVIS_MAX_REPEATS):
+                 max_repeats=config.JARVIS_MAX_REPEATS,
+                 settle_long_s=config.JARVIS_SETTLE_LONG_S,
+                 preview_s=config.JARVIS_PREVIEW_S):
         self.backend, self.capture = backend, capture
-        self.max_steps, self.settle_s = max_steps, settle_s
+        self.max_steps, self.settle_s, self.settle_long_s = max_steps, settle_s, settle_long_s
         self.max_repeats, self.confirm_timeout_s = max_repeats, confirm_timeout_s
         self.stop = StopSignal()
         self.events = queue.Queue()
@@ -66,7 +74,8 @@ class JarvisAgent:
         self._awaiting = False
         self.executor = ActionExecutor(screen_size, self.stop, dry_run=dry_run, io=io,
                                        on_preview=self._preview,
-                                       confirm=self._confirm if confirm else None)
+                                       confirm=self._confirm if confirm else None,
+                                       preview_s=0.0 if confirm else preview_s)
         self.log = log or UsageLog()
         self.step_no = 0
         self.outcome = None
@@ -145,8 +154,10 @@ class JarvisAgent:
         if self.stop.is_set():
             raise Stopped(self.stop.reason)
 
-    def _settle(self):
-        end = time.monotonic() + self.settle_s
+    def _settle(self, action=None):
+        slow = action is not None and (action.kind in CLICK_KINDS or (
+            action.kind == "key" and "enter" in str(action.keys).lower()))
+        end = time.monotonic() + max(self.settle_s, self.settle_long_s if slow else 0.0)
         while time.monotonic() < end:
             self._check()
             time.sleep(0.05)
@@ -190,6 +201,12 @@ class JarvisAgent:
                                   f"stuck: {last}", decision.model)
                     outcome = f"stuck: '{last}' {repeats} times in a row"
                     break
+                if repeats == 2 and action.kind in CLICK_KINDS:
+                    self.log.step(decision.input_tokens, decision.output_tokens, model_s,
+                                  f"skipped repeat: {last}", decision.model)
+                    history.append(f"step {self.step_no}: {last} {SKIPPED_REPEAT}")
+                    self._emit("status", f"Jarvis {n}: skipped repeated {last}")
+                    continue
                 self.log.step(decision.input_tokens, decision.output_tokens, model_s,
                               action.describe(), decision.model)
                 history.append(f"step {self.step_no}: {action.describe()}")
@@ -197,7 +214,7 @@ class JarvisAgent:
                 if self.executor.execute(action, shot.size):
                     outcome = f"done: {action.text}"
                     break
-                self._settle()
+                self._settle(action)
         except Stopped as e:
             outcome = f"stopped: {e}"
         except pyautogui.FailSafeException:

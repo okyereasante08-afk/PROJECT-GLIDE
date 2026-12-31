@@ -114,6 +114,12 @@ JARVIS_VOICE_PROMPT = ("Open Notepad. Open Chrome and search for Gemini AI. Open
                        "PowerPoint, WhatsApp, Spotify, Calculator, Paint, Outlook, Gmail.")
 JARVIS_TASK_CONFIRM_S = 20.0  # spoken task shown this long for a nod (start) or shake (cancel)
 JARVIS_SETTLE_S = 1.0         # pause after each action so the screen can react
+# ...longer after clicks and Enter, which often open apps or pages. Live run 2026-12-31:
+# after 1 s Chrome had not appeared yet, so the model clicked the taskbar as well.
+JARVIS_SETTLE_LONG_S = 2.5
+# Without step confirmation: show the marker this long before a click, so the user can
+# see where Jarvis is about to act (and shake / F9 / grab the mouse to stop it).
+JARVIS_PREVIEW_S = 0.7
 JARVIS_MODEL_TIMEOUT_S = 30   # per model: then try the next fallback model
 # Gemini: model id from https://aistudio.google.com/docs/pricing (free tier, checked
 # 2026-12-24). Run experiments/model_check.py gemini --list to see which models your key can use.
@@ -139,14 +145,16 @@ JARVIS_CLAUDE_TIMEOUT_S = 60
 JARVIS_FREE_BACKENDS = {"fake", "ollama", "gemini"}   # cost 0 (Gemini: while on free tier)
 JARVIS_DRY_RUN = False        # True: only SHOW where Jarvis would act, never click/type
 # Confirm each step: Jarvis shows the marker and waits; double nod = do it, head shake = stop.
-# Replaced dry run for live testing (developer's choice, 2026-12-28). Keep True unless
-# dry run is on: with both off Jarvis acts on its own.
+# Replaced dry run for live testing (developer's choice, 2026-12-28). Turned OFF on
+# 2026-12-31 (developer: "do the action without me babysitting it"): Jarvis now acts on
+# its own after the spoken task is confirmed. Still stops on shake, F9, the physical
+# mouse, the step limit, a repeated action, or (model rule) before risky actions.
 # Jarvis captions: a banner at the top of the screen (the Start menu covers the middle and
 # bottom, above every always-on-top window). Larger font = easier to read from further away.
 JARVIS_BANNER_FONT = 15
 JARVIS_BANNER_MAX_W = 900     # px; never more than half the screen
 JARVIS_BANNER_MAX_CHARS = 400
-JARVIS_CONFIRM_STEPS = True
+JARVIS_CONFIRM_STEPS = False
 JARVIS_CONFIRM_TIMEOUT_S = 60.0  # no nod within this time = stop
 JARVIS_MAX_REPEATS = 3        # same action this many times in a row = stuck, stop
 JARVIS_CAMERA_FPS = 10        # camera loop rate while Jarvis runs (frees CPU for the model;

@@ -721,8 +721,9 @@ class HandsFreeApp:
                         (0, 140, 255) if self.dwell_on else (200, 200, 200))
                     if self.jarvis_status:
                         put(frame, self.jarvis_status[:60], 6, (0, 140, 255))
-                        put(frame, "JARVIS: nod x2 = do it, shake / F9 = stop", 7,
-                            (0, 0, 255))
+                        put(frame, "JARVIS: nod x2 = do it, shake / F9 = stop"
+                            if self.jarvis.executor.confirm else
+                            "JARVIS working on its own: shake / F9 = stop", 7, (0, 0, 255))
                     elif self.head_scroll.active:
                         put(frame, "HEAD SCROLL: tilt up/down, double nod to stop", 6,
                             (0, 200, 255))
