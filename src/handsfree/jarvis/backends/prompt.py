@@ -29,8 +29,14 @@ RULES = """Rules:
   buying, sending or posting messages or emails, deleting files, changing system
   settings, or anything the task did not ask for.
 - {done} when the task is complete, or impossible, or you are stuck.
-- Before typing, make sure the right field is focused (click it first).
+- Before typing, make sure the right field is focused (click it first if it is not).
 - Prefer keyboard shortcuts when reliable (e.g. ctrl+l for a browser address bar).
+- To open an app: press the Windows key, type its name, then press Enter (do not click
+  the search result).
+- This computer is slow: apps can take several seconds to open and pages to load. After
+  opening an app, or when your last action seems to have had no effect yet, wait about
+  3 seconds before trying again or trying another way. Do not repeat a click just
+  because the screen has not changed yet.
 - The task is often SPOKEN and written down by speech recognition, which can mis-hear
   words, especially names (e.g. "mood spot" or "nude pad" = Notepad, "Google Room" =
   Google Chrome). If a name in the task matches nothing, use the app or word it most
