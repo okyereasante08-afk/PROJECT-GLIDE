@@ -211,7 +211,7 @@ class HandsFreeApp:
         dry = self.jarvis.executor.dry_run
         for kind, data in self.jarvis.poll():
             if kind == "status":
-                self.jarvis_status = data
+                self.jarvis_status = data.split("\n")[0]   # the "why" line: terminal only
                 print(data)
             elif kind == "preview":
                 action, point = data

@@ -244,12 +244,14 @@ class JarvisAgent:
                     self.log.step(decision.input_tokens, decision.output_tokens, model_s,
                                   f"skipped repeat: {last}", decision.model)
                     history.append(f"step {self.step_no}: {last} {SKIPPED_REPEAT}")
-                    self._emit("status", f"Jarvis {n}: skipped repeated {last}")
+                    self._emit("status", f"Jarvis {n}: skipped repeated {last}"
+                               + (f"\n    why: {action.reason}" if action.reason else ""))
                     continue
                 self.log.step(decision.input_tokens, decision.output_tokens, model_s,
                               action.describe(), decision.model)
                 history.append(f"step {self.step_no}: {action.describe()}")
-                self._emit("status", f"Jarvis {n}: {action.describe()}")
+                self._emit("status", f"Jarvis {n}: {action.describe()}"
+                           + (f"\n    why: {action.reason}" if action.reason else ""))
                 if self.executor.execute(action, shot.size):
                     outcome = f"done: {action.text}"
                     break
