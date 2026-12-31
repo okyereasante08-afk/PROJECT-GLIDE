@@ -20,4 +20,6 @@ research/papers/
 
 # Jarvis logs and screenshots (may contain private information)
 data/jarvis_logs/
+# Pointing-test results (participant data)
+data/pointing/
 .env
