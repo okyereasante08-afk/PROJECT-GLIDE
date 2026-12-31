@@ -161,6 +161,8 @@ JARVIS_CONFIRM_TIMEOUT_S = 60.0  # no nod within this time = stop
 # for a double nod; typing into a password field always stops the task.
 JARVIS_RISK_CHECK = True
 JARVIS_RISK_CONFIRM_S = 30.0     # no nod within this time = stop
+JARVIS_RISK_NODS = 2             # double nods needed for a risky action (developer's choice)
+JARVIS_RISK_NOD_GAP_S = 1.0      # nods ignored this long between them (one long nod != two)
 JARVIS_MAX_REPEATS = 3        # same action this many times in a row = stuck, stop
 JARVIS_CAMERA_FPS = 10        # camera loop rate while Jarvis runs (frees CPU for the model;
                               # enough for shake and nod detection)

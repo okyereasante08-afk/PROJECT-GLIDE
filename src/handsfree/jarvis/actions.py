@@ -188,8 +188,9 @@ class ActionExecutor:
     stop it.
 
     risk_check: optional risk_check(action, screen_point) -> risk.Risk or None (stage 9).
-    "block" stops the task before the action; "ask" calls confirm(action, point, why), or
-    ask_risky(...) when not every step is confirmed, which blocks until the user nods."""
+    "block" stops the task before the action; "ask" calls ask_risky(action, point, why),
+    which blocks until the user has nodded (twice by default), or confirm(...) if there is
+    no ask_risky."""
 
     def __init__(self, screen_size, stop, dry_run=config.JARVIS_DRY_RUN, io=None,
                  on_preview=None, takeover_px=config.TAKEOVER_PX, confirm=None,
@@ -243,11 +244,11 @@ class ActionExecutor:
             if risk.level == "block":
                 self.stop.set(f"not done ({action.describe()}): {risk.why}")
                 raise Stopped(self.stop.reason)
-        if self.confirm and action.kind != "wait":   # nothing to approve in a wait
-            self.confirm(action, point, risk.why if risk else None)
-            self._check_stop()
-        elif risk is not None and self.ask_risky:
+        if risk is not None and self.ask_risky:   # risky: its own (stricter) approval
             self.ask_risky(action, point, risk.why)
+            self._check_stop()
+        elif self.confirm and action.kind != "wait":   # nothing to approve in a wait
+            self.confirm(action, point, risk.why if risk else None)
             self._check_stop()
         elif risk is not None:          # nobody to ask: do not do it
             self.stop.set(f"not done ({action.describe()}): {risk.why}")

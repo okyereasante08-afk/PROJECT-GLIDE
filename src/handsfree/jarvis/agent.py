@@ -69,7 +69,9 @@ class JarvisAgent:
                  max_repeats=config.JARVIS_MAX_REPEATS,
                  settle_long_s=config.JARVIS_SETTLE_LONG_S,
                  preview_s=config.JARVIS_PREVIEW_S, inspector="uia",
-                 risk_confirm_s=config.JARVIS_RISK_CONFIRM_S):
+                 risk_confirm_s=config.JARVIS_RISK_CONFIRM_S,
+                 risk_nods=config.JARVIS_RISK_NODS,
+                 risk_nod_gap_s=config.JARVIS_RISK_NOD_GAP_S):
         """inspector: risk.UiaInspector-like object with context(action, point) for the
         stage-9 risk check; "uia" = the real one (if JARVIS_RISK_CHECK), None = no check."""
         self.backend, self.capture = backend, capture
@@ -82,6 +84,7 @@ class JarvisAgent:
         if inspector == "uia":
             inspector = UiaInspector() if config.JARVIS_RISK_CHECK else None
         self.inspector, self.risk_confirm_s = inspector, risk_confirm_s
+        self.risk_nods, self.risk_nod_gap_s = max(1, risk_nods), risk_nod_gap_s
         self.executor = ActionExecutor(
             screen_size, self.stop, dry_run=dry_run, io=io, on_preview=self._preview,
             confirm=self._confirm if confirm else None,
@@ -121,6 +124,7 @@ class JarvisAgent:
         Returns True if an action was waiting for it."""
         if not self._awaiting:
             return False
+        self._awaiting = False          # one nod answers one ask, never two
         self._confirmed.set()
         return True
 
@@ -151,16 +155,25 @@ class JarvisAgent:
         return assess(action, self.inspector.context(action, point))
 
     def _ask_risky(self, action, point, why):
-        """Executor hook: a risky action without step confirmation waits for a nod."""
-        self._confirm(action, point, why, timeout_s=self.risk_confirm_s)
+        """Executor hook: a risky action waits for risk_nods separate double nods. Nods
+        in the gap between them are ignored, so one long run of nodding counts once."""
+        for i in range(1, self.risk_nods + 1):
+            if i > 1:
+                end = time.monotonic() + self.risk_nod_gap_s
+                while time.monotonic() < end:
+                    self.executor._check_stop()
+                    time.sleep(0.05)
+            self._confirm(action, point, why, timeout_s=self.risk_confirm_s,
+                          nod=(i, self.risk_nods) if self.risk_nods > 1 else None)
 
-    def _confirm(self, action, point, why=None, timeout_s=None):
+    def _confirm(self, action, point, why=None, timeout_s=None, nod=None):
         """Executor hook (Jarvis thread): block until confirm(), a stop, or timeout.
-        why: set when the action was flagged as risky (shown to the user)."""
+        why: set when the action was flagged as risky (shown to the user).
+        nod: (this nod, nods needed) for a risky action that needs more than one."""
         timeout_s = timeout_s or self.confirm_timeout_s
         self._confirmed.clear()
         self._awaiting = True
-        self._emit("confirm", (action, point, why))
+        self._emit("confirm", (action, point, why, nod))
         deadline = time.monotonic() + timeout_s
         try:
             while not self._confirmed.wait(0.05):
@@ -170,7 +183,11 @@ class JarvisAgent:
                     raise Stopped(self.stop.reason)
         finally:
             self._awaiting = False
-        self._emit("status", f"Jarvis: confirmed, doing {action.describe()}")
+        if nod and nod[0] < nod[1]:
+            self._emit("status", f"Jarvis: nod {nod[0]} of {nod[1]} for "
+                                 f"{action.describe()} - pause, then double nod again")
+        else:
+            self._emit("status", f"Jarvis: confirmed, doing {action.describe()}")
 
     def _check(self):
         if self.stop.is_set():

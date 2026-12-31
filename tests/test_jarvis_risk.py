@@ -86,21 +86,65 @@ class FakeInspector:
         return Context(**self.ctx)
 
 
-def test_risky_click_waits_for_nod_then_runs(tmp_path):
+def nod_when_asked(agent, times):
+    """Stand-in user: double nods each time the agent asks, `times` times in all."""
+    def run():
+        done = 0
+        for _ in range(500):
+            if done == times:
+                return
+            if agent.awaiting_confirm and agent.confirm():
+                done += 1
+                while agent.awaiting_confirm:   # wait until this ask is over
+                    time.sleep(0.005)
+            time.sleep(0.01)
+    threading.Thread(target=run, daemon=True).start()
+
+
+def test_risky_click_needs_two_nods_then_runs(tmp_path):
     agent, io = make([CLICK, {"action": "done", "text": "ok"}], tmp_path,
                      inspector=FakeInspector(element_name="Send"))
-
-    def nod_when_asked():
-        for _ in range(200):
-            if agent.awaiting_confirm:
-                agent.confirm()
-                return
-            time.sleep(0.01)
-    threading.Thread(target=nod_when_asked).start()
+    nod_when_asked(agent, 2)
     events = finish(agent)
     confirms = [d for k, d in events if k == "confirm"]
-    assert len(confirms) == 1 and "Send" in confirms[0][2]
+    assert len(confirms) == 2 and all("Send" in c[2] for c in confirms)
+    assert [c[3] for c in confirms] == [(1, 2), (2, 2)]
     assert io.calls == [("click", 960, 540)] and agent.outcome == "done: ok"
+
+
+def test_risky_click_one_nod_is_not_enough(tmp_path):
+    agent, io = make([CLICK], tmp_path, inspector=FakeInspector(element_name="Send"),
+                     risk_confirm_s=0.3)
+    nod_when_asked(agent, 1)
+    finish(agent)
+    assert agent.outcome == "stopped: not confirmed within 0.3 s" and io.calls == []
+
+
+def test_nods_during_the_gap_are_ignored(tmp_path):
+    agent, io = make([CLICK], tmp_path, inspector=FakeInspector(element_name="Send"),
+                     risk_confirm_s=0.3, risk_nod_gap_s=0.5)
+    seen = []
+
+    def nod_fast():   # a stand-in user who keeps nodding right after the first OK
+        while not agent.awaiting_confirm:
+            time.sleep(0.005)
+        agent.confirm()
+        end = time.monotonic() + 0.4      # inside the gap
+        while time.monotonic() < end:
+            seen.append(agent.confirm())
+            time.sleep(0.01)
+    threading.Thread(target=nod_fast, daemon=True).start()
+    finish(agent)
+    assert seen and not any(seen) and io.calls == []
+
+
+def test_risky_step_in_confirm_every_step_mode_also_needs_two_nods(tmp_path):
+    agent, io = make([CLICK, {"action": "done"}], tmp_path, confirm=True,
+                     inspector=FakeInspector(element_name="Delete"))
+    nod_when_asked(agent, 2)
+    events = finish(agent)
+    assert [d[3] for k, d in events if k == "confirm"] == [(1, 2), (2, 2)]
+    assert len(io.calls) == 1
 
 
 def test_risky_click_without_nod_stops_and_does_nothing(tmp_path):

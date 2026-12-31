@@ -35,7 +35,7 @@ ALL_MEMBERS = {"screenshot", "zoom", "left_click", "right_click", "middle_click"
 DONE_TOOL = {
     "name": "done",
     "description": "Finish: the task is complete, impossible, needs the user (passwords, "
-                   "payments, sending, deleting, settings), or you are stuck. Explain why.",
+                   "card details, system settings), or you are stuck. Explain why.",
     "input_schema": {"type": "object",
                      "properties": {"text": {"type": "string",
                                              "description": "short message to the user"}},
