@@ -108,12 +108,19 @@ JARVIS_DEMO_TASK = "open Chrome and search for KNUST"   # used when voice is off
 # recognised more readily. "Notepad" was heard as "mood spot"/"nude pad" (2026-12-30);
 # "Chrome" alone as "from", "MS Word" as "MS-WET", "MS Paint" as "MS-Pins" (2026-12-31).
 # Add the apps you use. Only for Jarvis tasks, not for normal dictation.
+# Ghanaian names, apps and spoken shortcuts added 2026-12-31 from a Gemini candidate list
+# (experiments/suggest_hint_words.py; unmeasured guesses, picked by hand). Whisper keeps
+# only the last ~223 tokens: check with experiments/hint_tokens.py (180 on 2026-12-31).
 JARVIS_VOICE_PROMPT = ("Open Notepad. Open Chrome and search for Gemini AI. Open Google "
                        "Chrome and search YouTube for Ghana music. Open MS Word, MS Paint, "
                        "MS Excel. Open File Explorer, Settings, Microsoft Word, Excel, "
                        "PowerPoint, WhatsApp, Spotify, Calculator, Paint, Outlook, Gmail. "
                        "Type hello, then close it with Alt plus F4. Open Spotify and play "
-                       "Kweku the Traveller by Black Sherif, and Dua Lipa.")
+                       "Kweku the Traveller by Black Sherif, and Dua Lipa. Press Control C, "
+                       "Control V, Control Z, Control A, Control S, Alt plus Tab. Play "
+                       "Sarkodie, Stonebwoy, Shatta Wale, King Promise, Kuami Eugene, Gyakie, "
+                       "KiDi, Camidoh. Search for Accra, Kumasi, KNUST, Legon. Open MoMo, "
+                       "Jumia, Hubtel, Bolt, Yango, GhanaWeb, MyJoyOnline.")
 JARVIS_TASK_CONFIRM_S = 20.0  # spoken task shown this long for a nod (start) or shake (cancel)
 JARVIS_SETTLE_S = 1.0         # pause after each action so the screen can react
 # ...longer after clicks and Enter, which often open apps or pages. Live run 2026-12-31:
