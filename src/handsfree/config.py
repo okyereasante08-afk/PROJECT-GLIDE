@@ -105,10 +105,12 @@ JARVIS_MAX_STEPS = 15         # Jarvis stops after this many model calls
 JARVIS_VOICE_TASK = True      # Jarvis button: speak the task (False: use the demo task)
 JARVIS_DEMO_TASK = "open Chrome and search for KNUST"   # used when voice is off/unavailable
 # Spoken tasks: example sentence given to Whisper (initial_prompt) so app names in it are
-# recognised more readily. "Notepad" was heard as "mood spot"/"nude pad" (2026-12-30).
+# recognised more readily. "Notepad" was heard as "mood spot"/"nude pad" (2026-12-30);
+# "Chrome" alone as "from", "MS Word" as "MS-WET", "MS Paint" as "MS-Pins" (2026-12-31).
 # Add the apps you use. Only for Jarvis tasks, not for normal dictation.
-JARVIS_VOICE_PROMPT = ("Open Notepad. Open Google Chrome and search YouTube for Ghana "
-                       "music. Open File Explorer, Settings, Microsoft Word, Excel, "
+JARVIS_VOICE_PROMPT = ("Open Notepad. Open Chrome and search for Gemini AI. Open Google "
+                       "Chrome and search YouTube for Ghana music. Open MS Word, MS Paint, "
+                       "MS Excel. Open File Explorer, Settings, Microsoft Word, Excel, "
                        "PowerPoint, WhatsApp, Spotify, Calculator, Paint, Outlook, Gmail.")
 JARVIS_TASK_CONFIRM_S = 20.0  # spoken task shown this long for a nod (start) or shake (cancel)
 JARVIS_SETTLE_S = 1.0         # pause after each action so the screen can react
