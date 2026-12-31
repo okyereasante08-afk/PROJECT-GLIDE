@@ -5,9 +5,12 @@ Pipeline per frame:
   (absolute or joystick) -> pointer assistance (attraction, post-click slow-down)
   -> real mouse -> dwell clicking (OS click, or HandsFree's own toolbar/scroll/keyboard).
 Toolbar "Dictate": speak, dwell on it again, and the words are typed (offline Whisper).
-Double nod (two quick nods) toggles head-scroll mode: the cursor freezes and tilting the
-head up/down scrolls; double nod again to leave.
-Head shake (quick left-right-left) pauses / resumes head control, like F9.
+Fully hands-free start: after calibration, a head shake (quick left-right-left) turns
+head control on (like F9); the first double nod then turns dwell clicking on (like F7).
+Later double nods toggle head-scroll mode: the cursor freezes and tilting the head
+up/down scrolls; double nod again to leave. A shake pauses head control again, and
+every pause (shake, F9, physical mouse, Jarvis, recalibrate) also turns dwell off, so
+the next resume always starts with no clicking until you nod.
 Toolbar "Jarvis": AI autonomous mode (jarvis/). Speak the task, double nod to start.
 Saying "hey Jarvis" does the same as dwelling on the button (wakeword.py).
 While it runs, head control is suspended; a head shake, F9 or the physical mouse stops it.
@@ -16,7 +19,7 @@ Run:  python -m handsfree.app
 
 Global keys (work even when this window is not focused; laptop F-keys may need Fn):
     F6  or Ctrl+Alt+M   switch Absolute / Joystick mode
-    F7  or Ctrl+Alt+D   dwell clicking on / off (starts OFF)
+    F7  or Ctrl+Alt+D   dwell clicking on / off (starts OFF; double nod also turns it on)
     F8  or Ctrl+Alt+C   recalibrate (also pauses the mouse)
     F9  or Ctrl+Alt+P   pause / resume real mouse control (starts PAUSED)
     F10 or Ctrl+Alt+Q   emergency stop (quit)
@@ -160,6 +163,7 @@ class HandsFreeApp:
             return
         # Suspend head control: Jarvis owns the cursor until it ends.
         self.mouse.enabled = False
+        self.set_dwell(False, "Jarvis")
         self.stop_head_scroll("Jarvis")
         if self.ui.scroll.visible:
             self.close_scroll()
@@ -407,12 +411,15 @@ class HandsFreeApp:
         self.dwell.reset()
         self.scroller.stop()
         self.mouse.enabled = False
+        self.set_dwell(False, "recalibrate")
 
     def toggle_pause(self):
         if not self.calibrator.done:
             print("Pause/resume ignored: not calibrated yet.")
             return
         self.mouse.enabled = not self.mouse.enabled
+        if not self.mouse.enabled:
+            self.set_dwell(False, "paused")
         self.stop_head_scroll("paused")
         self.dwell.reset()  # resuming over a button must not click it
         self.scroller.stop()
@@ -420,9 +427,29 @@ class HandsFreeApp:
         print("Mouse control", "ACTIVE" if self.mouse.enabled else "PAUSED")
 
     def toggle_dwell(self):
-        self.dwell_on = not self.dwell_on
+        self.set_dwell(not self.dwell_on, "F7")
+
+    def set_dwell(self, on, reason):
+        if self.dwell_on == on:
+            return
+        self.dwell_on = on
         self.dwell.reset()
-        print("Dwell clicking", "ON" if self.dwell_on else "OFF")
+        print(f"Dwell clicking {'ON' if on else 'OFF'} ({reason})")
+
+    def on_double_nod(self):
+        """Double nod while head control is on: the first one turns dwell clicking on;
+        after that, nods toggle head-scroll mode."""
+        if not self.dwell_on:
+            # Undo the nod's cursor motion so dwell starts where the user was looking.
+            before = self.pointer_before(self.nod.gesture_start)
+            if before is not None:
+                self.pointer = before
+            self.set_dwell(True, "double nod")
+            beep()
+        elif self.head_scroll.active:
+            self.stop_head_scroll("double nod")
+        else:
+            self.start_head_scroll()
 
     def toggle_mode(self):
         self.mode = "joystick" if self.mode == "absolute" else "absolute"
@@ -625,7 +652,8 @@ class HandsFreeApp:
                     if not self.calibrator.done:
                         if self.calibrator.update(yaw, pitch):
                             print(f"Calibrated neutral: yaw {self.calibrator.neutral[0]:+.1f}, "
-                                  f"pitch {self.calibrator.neutral[1]:+.1f}. Press F9 to start.")
+                                  f"pitch {self.calibrator.neutral[1]:+.1f}. Shake your head "
+                                  "(or F9) to start, then double nod for dwell clicking.")
                             self.ui.show_toolbar(self.mapper.name, self.dictation_state(),
                                                  self.jarvis_state())
                     elif self.jarvis is not None and self.jarvis.running:
@@ -640,17 +668,15 @@ class HandsFreeApp:
                                     and config.NOD_SCROLL_ENABLED
                                     and self.nod.update(pitch, now, yaw)
                                     and self.mouse.enabled):
-                                if self.head_scroll.active:
-                                    self.stop_head_scroll("double nod")
-                                else:
-                                    self.start_head_scroll()
+                                self.on_double_nod()
                             if self.head_scroll.active:
                                 cursor = self.step_head_scroll(s_pitch, now)
                                 looking_away = True  # no dwell clicks while head-scrolling
                             else:
                                 cursor, looking_away = self.step_pointer(s_yaw, s_pitch, now)
                             if not self.mouse.move(*cursor):
-                                print("Physical mouse used: head control PAUSED (F9 to resume).")
+                                print("Physical mouse used: head control PAUSED (shake or F9 to resume).")
+                                self.set_dwell(False, "physical mouse")
                                 self.stop_head_scroll("physical mouse")
                                 self.dwell.reset()
                                 self.scroller.stop()
@@ -689,7 +715,7 @@ class HandsFreeApp:
                     put(frame, f"{state}  |  Mode: {self.mapper.name} (F6)", 3, colour)
                     put(frame, f"Range +/-{self.mapper.yaw_range:.0f} x "
                                f"+/-{self.mapper.pitch_range:.0f} deg (+/-)", 4)
-                    put(frame, f"Dwell {'ON' if self.dwell_on else 'OFF'} (F7) "
+                    put(frame, f"Dwell {'ON' if self.dwell_on else 'OFF (nod x2)'} (F7) "
                                f"{self.dwell.dwell_time:.1f} s ([ ])"
                                + ("  SLOW" if self.assist.slowed(now) else ""), 5,
                         (0, 140, 255) if self.dwell_on else (200, 200, 200))
