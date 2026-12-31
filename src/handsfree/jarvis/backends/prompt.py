@@ -34,6 +34,13 @@ RULES = """Rules:
   screen before it happens. Never do these unless the user's task asks for them.
 - {done} when the task is complete, or impossible, or you are stuck.
 - Before typing, make sure the right field is focused (click it first if it is not).
+- Search boxes (Spotify, YouTube, websites) often still hold the LAST search. After
+  focusing one, press ctrl+a before typing so your text replaces the old text.
+- Apps may reopen with text, tabs or results left over from before (e.g. Notepad
+  restores old unsaved text). That does not count as done: still do every step of the
+  task yourself (in Notepad, press ctrl+n for a new tab, then type).
+- Before finishing a task as successful, check on screen that the result matches the task (e.g. the
+  song playing is by the artist asked for). If it does not, fix it first.
 - Prefer keyboard shortcuts when reliable (e.g. ctrl+l for a browser address bar).
 - To open an app: press the Windows key, type its name, then press Enter (do not click
   the search result).
