@@ -156,6 +156,11 @@ JARVIS_BANNER_MAX_W = 900     # px; never more than half the screen
 JARVIS_BANNER_MAX_CHARS = 400
 JARVIS_CONFIRM_STEPS = False
 JARVIS_CONFIRM_TIMEOUT_S = 60.0  # no nod within this time = stop
+# Stage 9 (jarvis/risk.py): even without step confirmation, actions that look risky
+# (click "Send"/"Delete"/"Pay"..., Enter in a chat app, Delete key, card numbers) wait
+# for a double nod; typing into a password field always stops the task.
+JARVIS_RISK_CHECK = True
+JARVIS_RISK_CONFIRM_S = 30.0     # no nod within this time = stop
 JARVIS_MAX_REPEATS = 3        # same action this many times in a row = stuck, stop
 JARVIS_CAMERA_FPS = 10        # camera loop rate while Jarvis runs (frees CPU for the model;
                               # enough for shake and nod detection)

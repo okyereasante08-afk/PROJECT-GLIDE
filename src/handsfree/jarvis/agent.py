@@ -7,7 +7,8 @@
                -> same action as the last (max_repeats - 1) steps? -> stop ("stuck")
                -> the same click as the step before? -> skip it once and tell the model
                   (a click with no visible effect has usually worked, e.g. focused a box)
-               -> show the marker; in confirm mode wait for the user's OK (double nod);
+               -> show the marker; risk check (risk.py): risky -> wait for a double nod,
+                  password field -> stop; in confirm mode every step waits for the nod;
                   then do it (or only show it, in dry run)
                -> wait a moment for the screen to react (longer after clicks and Enter)
     until the model says "done", the user stops it, or the step limit is reached.
@@ -24,6 +25,7 @@ import pyautogui
 
 from .. import config
 from .actions import ActionError, ActionExecutor, Stopped, parse_action
+from .risk import UiaInspector, assess
 from .safety import StopSignal
 from .usage_log import UsageLog
 
@@ -64,7 +66,10 @@ class JarvisAgent:
                  confirm_timeout_s=config.JARVIS_CONFIRM_TIMEOUT_S,
                  max_repeats=config.JARVIS_MAX_REPEATS,
                  settle_long_s=config.JARVIS_SETTLE_LONG_S,
-                 preview_s=config.JARVIS_PREVIEW_S):
+                 preview_s=config.JARVIS_PREVIEW_S, inspector="uia",
+                 risk_confirm_s=config.JARVIS_RISK_CONFIRM_S):
+        """inspector: risk.UiaInspector-like object with context(action, point) for the
+        stage-9 risk check; "uia" = the real one (if JARVIS_RISK_CHECK), None = no check."""
         self.backend, self.capture = backend, capture
         self.max_steps, self.settle_s, self.settle_long_s = max_steps, settle_s, settle_long_s
         self.max_repeats, self.confirm_timeout_s = max_repeats, confirm_timeout_s
@@ -72,10 +77,15 @@ class JarvisAgent:
         self.events = queue.Queue()
         self._confirmed = threading.Event()
         self._awaiting = False
-        self.executor = ActionExecutor(screen_size, self.stop, dry_run=dry_run, io=io,
-                                       on_preview=self._preview,
-                                       confirm=self._confirm if confirm else None,
-                                       preview_s=0.0 if confirm else preview_s)
+        if inspector == "uia":
+            inspector = UiaInspector() if config.JARVIS_RISK_CHECK else None
+        self.inspector, self.risk_confirm_s = inspector, risk_confirm_s
+        self.executor = ActionExecutor(
+            screen_size, self.stop, dry_run=dry_run, io=io, on_preview=self._preview,
+            confirm=self._confirm if confirm else None,
+            preview_s=0.0 if confirm else preview_s,
+            risk_check=self._risk_check if inspector is not None else None,
+            ask_risky=self._ask_risky)
         self.log = log or UsageLog()
         self.step_no = 0
         self.outcome = None
@@ -134,17 +144,27 @@ class JarvisAgent:
     def _preview(self, action, point):
         self._emit("preview", (action, point))
 
-    def _confirm(self, action, point):
-        """Executor hook (Jarvis thread): block until confirm(), a stop, or timeout."""
+    def _risk_check(self, action, point):
+        """Executor hook (Jarvis thread): stage-9 risk of this action, or None."""
+        return assess(action, self.inspector.context(action, point))
+
+    def _ask_risky(self, action, point, why):
+        """Executor hook: a risky action without step confirmation waits for a nod."""
+        self._confirm(action, point, why, timeout_s=self.risk_confirm_s)
+
+    def _confirm(self, action, point, why=None, timeout_s=None):
+        """Executor hook (Jarvis thread): block until confirm(), a stop, or timeout.
+        why: set when the action was flagged as risky (shown to the user)."""
+        timeout_s = timeout_s or self.confirm_timeout_s
         self._confirmed.clear()
         self._awaiting = True
-        self._emit("confirm", (action, point))
-        deadline = time.monotonic() + self.confirm_timeout_s
+        self._emit("confirm", (action, point, why))
+        deadline = time.monotonic() + timeout_s
         try:
             while not self._confirmed.wait(0.05):
                 self.executor._check_stop()
                 if time.monotonic() > deadline:
-                    self.stop.set(f"not confirmed within {self.confirm_timeout_s:g} s")
+                    self.stop.set(f"not confirmed within {timeout_s:g} s")
                     raise Stopped(self.stop.reason)
         finally:
             self._awaiting = False
@@ -156,7 +176,7 @@ class JarvisAgent:
 
     def _settle(self, action=None):
         slow = action is not None and (action.kind in CLICK_KINDS or (
-            action.kind == "key" and "enter" in str(action.keys).lower()))
+            action.kind == "key" and "enter" in [k.lower() for k in action.keys]))
         end = time.monotonic() + max(self.settle_s, self.settle_long_s if slow else 0.0)
         while time.monotonic() < end:
             self._check()

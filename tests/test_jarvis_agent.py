@@ -53,13 +53,15 @@ class FakeIO:
 
 
 def make(script, tmp_path, dry_run=False, max_steps=15, think_s=0.0, backend=None,
-         confirm=False, max_repeats=0, confirm_timeout_s=60.0, preview_s=0.0):
+         confirm=False, max_repeats=0, confirm_timeout_s=60.0, preview_s=0.0,
+         inspector=None, risk_confirm_s=30.0):
     io = FakeIO()
     agent = JarvisAgent(backend or ScriptedBackend(script, think_s=think_s), FakeCapture(),
                         SCREEN, dry_run=dry_run, max_steps=max_steps, settle_s=0.0,
                         log=UsageLog(tmp_path), io=io, confirm=confirm,
                         confirm_timeout_s=confirm_timeout_s, max_repeats=max_repeats,
-                        settle_long_s=0.0, preview_s=preview_s)
+                        settle_long_s=0.0, preview_s=preview_s, inspector=inspector,
+                        risk_confirm_s=risk_confirm_s)
     return agent, io
 
 

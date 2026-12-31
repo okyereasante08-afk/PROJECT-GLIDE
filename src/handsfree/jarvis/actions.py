@@ -185,17 +185,22 @@ class ActionExecutor:
 
     preview_s: without confirm, pointing actions wait this long after the preview (the
     marker is on screen) before acting, so the user sees where Jarvis will act and can
-    stop it."""
+    stop it.
+
+    risk_check: optional risk_check(action, screen_point) -> risk.Risk or None (stage 9).
+    "block" stops the task before the action; "ask" calls confirm(action, point, why), or
+    ask_risky(...) when not every step is confirmed, which blocks until the user nods."""
 
     def __init__(self, screen_size, stop, dry_run=config.JARVIS_DRY_RUN, io=None,
                  on_preview=None, takeover_px=config.TAKEOVER_PX, confirm=None,
-                 preview_s=0.0):
+                 preview_s=0.0, risk_check=None, ask_risky=None):
         self.screen_size, self.stop, self.dry_run = screen_size, stop, dry_run
         self.io = io or PyAutoGuiIO()
         self.on_preview = on_preview
         self.takeover_px = takeover_px
         self.confirm = confirm
         self.preview_s = preview_s
+        self.risk_check, self.ask_risky = risk_check, ask_risky
         self.log = []   # (description, screen point or None, dry_run)
         self._expected = None   # where the cursor should be
 
@@ -231,9 +236,22 @@ class ActionExecutor:
             return True
         if self.dry_run:
             return False
+        risk = (self.risk_check(action, point)
+                if self.risk_check and action.kind != "wait" else None)
+        if risk is not None:
+            self.log.append((f"risk {risk.level}: {risk.why}", point, False))
+            if risk.level == "block":
+                self.stop.set(f"not done ({action.describe()}): {risk.why}")
+                raise Stopped(self.stop.reason)
         if self.confirm and action.kind != "wait":   # nothing to approve in a wait
-            self.confirm(action, point)
+            self.confirm(action, point, risk.why if risk else None)
             self._check_stop()
+        elif risk is not None and self.ask_risky:
+            self.ask_risky(action, point, risk.why)
+            self._check_stop()
+        elif risk is not None:          # nobody to ask: do not do it
+            self.stop.set(f"not done ({action.describe()}): {risk.why}")
+            raise Stopped(self.stop.reason)
         elif self.preview_s > 0 and point is not None:
             self._wait(self.preview_s)
 

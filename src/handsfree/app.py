@@ -221,12 +221,17 @@ class HandsFreeApp:
                 self.show_marker(point, caption)
                 self.marker_hide_at = None
             elif kind == "confirm":
-                action, point = data
-                caption = f"{action.describe()}\n{action.reason}\nNOD TWICE = do it  |  SHAKE = stop"
-                self.show_marker(point, caption, colour="#ffc800")
+                action, point, why = data
+                head = f"RISKY ({why})\n" if why else ""
+                caption = (f"{head}{action.describe()}\n{action.reason}\n"
+                           "NOD TWICE = do it  |  SHAKE = stop")
+                self.show_marker(point, caption, colour="#ff3030" if why else "#ffc800")
                 self.marker_hide_at = None
                 self.jarvis_status = f"Jarvis: nod to confirm {action.describe()}"
-                print(f"Jarvis waits: {action.describe()} ({action.reason}) - double nod to do it")
+                if why:
+                    beep()
+                print(f"Jarvis waits: {action.describe()} ({action.reason})"
+                      + (f" - RISKY: {why}" if why else "") + " - double nod to do it")
             elif kind == "finished":
                 print(f"Jarvis finished: {data}")
                 print("Head control is PAUSED: shake head or F9 to resume.")
