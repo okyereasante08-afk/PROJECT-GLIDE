@@ -66,8 +66,8 @@ preview, toolbar, overlays) are hidden from Jarvis's screenshots.
 ## Setup
 
 ```powershell
-git clone https://github.com/okyereasante08-afk/visioglide.git
-cd visioglide
+git clone https://github.com/okyereasante08-afk/PROJECT-GLIDE.git
+cd PROJECT-GLIDE
 python -m venv .venv
 .\.venv\Scripts\activate
 pip install -r requirements.txt
