@@ -37,6 +37,9 @@ RULES = """Rules:
   opening an app, or when your last action seems to have had no effect yet, wait about
   3 seconds before trying again or trying another way. Do not repeat a click just
   because the screen has not changed yet.
+- In lists (songs in Spotify, files in File Explorer, items in a table) one click only
+  SELECTS the item. To play or open it, double_click it, or press Enter once it is
+  selected. Spotify search results: double_click a song row to play it.
 - The task is often SPOKEN and written down by speech recognition, which can mis-hear
   words, especially names (e.g. "mood spot" or "nude pad" = Notepad, "Google Room" =
   Google Chrome). If a name in the task matches nothing, use the app or word it most

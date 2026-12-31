@@ -33,7 +33,9 @@ MAX_INVALID_IN_A_ROW = 3
 CLICK_KINDS = {"click", "double_click", "right_click"}
 SKIPPED_REPEAT = ("NOT done: same click as the step before. A click with no visible "
                   "change has usually worked (e.g. the box is now focused): do the next "
-                  "step instead (e.g. type).")
+                  "step instead (e.g. type). If it was an item in a list (a song, a "
+                  "file), one click only selected it: double_click it or press Enter "
+                  "to play or open it.")
 NO_INTERNET = "No internet \u2014 check Wi-Fi"
 SLOW_INTERNET = "The model took too long to answer (slow internet?)"
 # Connection-failure exception names across the SDKs we use (anthropic, google-genai via
