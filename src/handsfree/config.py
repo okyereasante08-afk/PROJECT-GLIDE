@@ -111,7 +111,9 @@ JARVIS_DEMO_TASK = "open Chrome and search for KNUST"   # used when voice is off
 JARVIS_VOICE_PROMPT = ("Open Notepad. Open Chrome and search for Gemini AI. Open Google "
                        "Chrome and search YouTube for Ghana music. Open MS Word, MS Paint, "
                        "MS Excel. Open File Explorer, Settings, Microsoft Word, Excel, "
-                       "PowerPoint, WhatsApp, Spotify, Calculator, Paint, Outlook, Gmail.")
+                       "PowerPoint, WhatsApp, Spotify, Calculator, Paint, Outlook, Gmail. "
+                       "Type hello, then close it with Alt plus F4. Open Spotify and play "
+                       "Kweku the Traveller by Black Sherif, and Dua Lipa.")
 JARVIS_TASK_CONFIRM_S = 20.0  # spoken task shown this long for a nod (start) or shake (cancel)
 JARVIS_SETTLE_S = 1.0         # pause after each action so the screen can react
 # ...longer after clicks and Enter, which often open apps or pages. Live run 2026-12-31:
