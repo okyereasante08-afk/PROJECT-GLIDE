@@ -78,7 +78,7 @@ class PointingTest:
         random.Random(self.seed).shuffle(self.blocks)
 
         self.root = tk.Tk()
-        self.root.title("VisioGlide pointing test")
+        self.root.title("GLIDE pointing test")
         self.root.attributes("-fullscreen", True)
         self.root.attributes("-topmost", True)
         self.canvas = tk.Canvas(self.root, bg=BG, highlightthickness=0, cursor="crosshair")

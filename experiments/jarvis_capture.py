@@ -1,4 +1,4 @@
-"""Jarvis stage 3 check: screenshots leave out VisioGlide's own overlays.
+"""Jarvis stage 3 check: screenshots leave out GLIDE's own overlays.
 
 Shows the real toolbar and a Jarvis marker at the screen centre, takes 5 Jarvis
 screenshots, and saves the last one to data/jarvis_logs/capture_test.png (git-ignored).

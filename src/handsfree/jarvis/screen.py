@@ -1,6 +1,6 @@
 """Screenshots for Jarvis (primary monitor only).
 
-1. VisioGlide's own overlay windows (toolbar, dwell ring, Jarvis marker...) are hidden
+1. GLIDE's own overlay windows (toolbar, dwell ring, Jarvis marker...) are hidden
    from the capture only, using Windows' WDA_EXCLUDEFROMCAPTURE display affinity. The user
    still sees them, and screen recordings (e.g. a demo video) still show them, because
    the exclusion is switched on for the ~50 ms of the grab and then off again. The

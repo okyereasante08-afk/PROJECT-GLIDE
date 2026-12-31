@@ -296,7 +296,7 @@ class UiManager:
             p.set_hover(hit.button if hit and hit.panel == p.name else None)
 
     def overlay_hwnds(self):
-        """Window handles of all VisioGlide overlays (kept out of Jarvis screenshots)."""
+        """Window handles of all GLIDE overlays (kept out of Jarvis screenshots)."""
         return [w.hwnd for w in (*self.panels, self.ring, self.marker, self.marker.banner)]
 
     def update(self):
